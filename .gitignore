@@ -10,3 +10,7 @@ venv/
 
 # Claude local (per-developer)
 .claude/settings.local.json
+
+# Agent skills (per-developer tooling, installed via `npx skills add`)
+.agents/
+skills-lock.json

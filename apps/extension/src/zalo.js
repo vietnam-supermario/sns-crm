@@ -67,12 +67,14 @@ async function refreshContacts() {
     const map = new Map();
     for (const c of list) if (c.zalo_name && !map.has(c.zalo_name)) map.set(c.zalo_name, c);
     nameToContact = map;
-  } catch (e) { console.warn("[Zalo CRM] refreshContacts:", e.message); }
+  } catch (e) { console.warn("[SNS CRM] refreshContacts:", e.message); }
 }
 
-async function searchContacts(q) {
+// 名前ピンポイント検索（name/zalo_name に全トークン一致）。共通語だけ一致する
+// 無関係な人を候補に出さないよう、admin の広い q ではなく name パラメータを使う。
+async function searchContactsByName(q) {
   try {
-    const res = await fetch(`${API_BASE}/contacts?q=${encodeURIComponent(q)}`);
+    const res = await fetch(`${API_BASE}/contacts?name=${encodeURIComponent(q)}`);
     if (!res.ok) return [];
     return await res.json();
   } catch (e) { return []; }
@@ -131,7 +133,7 @@ async function recordActivity(payload) {
     return await res.json(); // {id, saved}
   } catch (e) {
     postedKeys.delete(body.client_key);
-    console.warn("[Zalo CRM] recordActivity:", e.message);
+    console.warn("[SNS CRM] recordActivity:", e.message);
     return null;
   }
 }
@@ -219,26 +221,11 @@ async function loadTemplates() {
   try {
     const res = await fetch(`${API_BASE}/templates`);
     templates = res.ok ? await res.json() : [];
-  } catch (e) { templates = []; console.warn("[Zalo CRM] loadTemplates:", e.message); }
+  } catch (e) { templates = []; console.warn("[SNS CRM] loadTemplates:", e.message); }
   renderTemplates();
 }
 
-async function createTemplate(name, body, variant) {
-  try {
-    const res = await fetch(`${API_BASE}/templates`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, body, variant: variant || null }),
-    });
-    if (res.ok) await loadTemplates();
-  } catch (e) { console.warn("[Zalo CRM] createTemplate:", e.message); }
-}
-
-async function deleteTemplate(id) {
-  try {
-    await fetch(`${API_BASE}/templates/${id}`, { method: "DELETE" });
-    await loadTemplates();
-  } catch (e) { console.warn("[Zalo CRM] deleteTemplate:", e.message); }
-}
+// テンプレの追加・削除は admin（/view）に集約。ここは閲覧/挿入のみ。
 
 async function copyText(text, btn) {
   try { await navigator.clipboard.writeText(text); }
@@ -355,12 +342,15 @@ function injectStyles() {
   .zcrm-cand .nm{font-weight:600;}
   .zcrm-cand .cp{color:#6b7280;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .zcrm-cand button{padding:5px 10px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;cursor:pointer;font-size:11px;white-space:nowrap;}
-  .zcrm-tpl{border:1px solid #e5e7eb;border-radius:6px;padding:6px 8px;margin-bottom:6px;}
-  .zcrm-tpl-head{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
-  .zcrm-tpl-nm{font-weight:600;font-size:12px;flex:1;}
-  .zcrm-tpl-text{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:64px;overflow:auto;color:#374151;}
-  .zcrm-tpl-row{display:flex;gap:6px;margin-top:6px;}
-  .zcrm-tpl-row button{flex:1;padding:5px;border-radius:5px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:11px;}
+  .zcrm-tpl-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+  .zcrm-mng{font-size:11px;color:#2563eb;text-decoration:none;}
+  .zcrm-mng:hover{text-decoration:underline;}
+  .zcrm-tpl{display:flex;align-items:center;gap:8px;border:1px solid #eef0f3;border-radius:7px;padding:6px 8px;margin-bottom:5px;}
+  .zcrm-tpl-main{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;}
+  .zcrm-tpl-nm{font-weight:600;font-size:12px;white-space:nowrap;}
+  .zcrm-tpl-prev{color:#9ca3af;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+  .zcrm-tpl-row{display:flex;gap:4px;flex-shrink:0;}
+  .zcrm-tpl-row button{padding:5px 8px;border-radius:5px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:11px;}
   .zcrm-tpl-row button.ins{background:#2563eb;border-color:#2563eb;color:#fff;}
   .zcrm-tpl-row button.copy{background:#eef2ff;border-color:#c7d2fe;color:#3730a3;}
   .zcrm-mini{position:fixed!important;top:72px!important;right:16px!important;width:44px!important;height:44px!important;border-radius:50%!important;
@@ -378,21 +368,22 @@ function buildCard() {
   const card = document.createElement("div");
   card.id = "zcrm-card";
   card.innerHTML = `
-    <div class="zcrm-head"><b>Zalo CRM</b><span class="zcrm-icon" id="zcrm-min" title="最小化">—</span></div>
+    <div class="zcrm-head"><b>SNS CRM</b><span class="zcrm-icon" id="zcrm-min" title="最小化">—</span></div>
     <div class="zcrm-body">
       <div id="zcrm-contact"></div>
       <hr class="zcrm-hr" />
       <div>
-        <div class="zcrm-label">メッセージテンプレート（A/B・本文は保存しません）</div>
+        <div class="zcrm-tpl-hd">
+          <span class="zcrm-label">テンプレート</span>
+          <a class="zcrm-mng" href="${API_BASE}/view" target="_blank">管理 ↗</a>
+        </div>
         <div id="zcrm-confirm" class="zcrm-confirm"></div>
         <div id="zcrm-templates"></div>
-        <button class="zcrm-btn sec" id="zcrm-tpl-add">＋ テンプレ追加</button>
-        <div id="zcrm-tpl-editor"></div>
       </div>
       <div class="zcrm-foot">CRM一覧/集計: <a href="${API_BASE}/view" target="_blank">${API_BASE}/view</a></div>
     </div>`;
   const mini = document.createElement("button");
-  mini.className = "zcrm-mini"; mini.id = "zcrm-mini"; mini.textContent = "CRM"; mini.title = "Zalo CRM を開く";
+  mini.className = "zcrm-mini"; mini.id = "zcrm-mini"; mini.textContent = "CRM"; mini.title = "SNS CRM を開く";
   document.body.appendChild(card); document.body.appendChild(mini);
 
   ui = {
@@ -400,12 +391,9 @@ function buildCard() {
     contact: card.querySelector("#zcrm-contact"),
     confirm: card.querySelector("#zcrm-confirm"),
     templates: card.querySelector("#zcrm-templates"),
-    tplAdd: card.querySelector("#zcrm-tpl-add"),
-    tplEditor: card.querySelector("#zcrm-tpl-editor"),
   };
   card.querySelector("#zcrm-min").addEventListener("click", () => setCollapsed(true));
   mini.addEventListener("click", () => setCollapsed(false));
-  ui.tplAdd.addEventListener("click", openTemplateEditor);
   setCollapsed(false); renderBody(); renderConfirm(); renderTemplates();
 }
 
@@ -453,17 +441,17 @@ function renderUnlinked(name) {
   ui.contact.innerHTML =
     `<div class="zcrm-name">${esc(name)}</div>` +
     `<div style="margin:4px 0 8px"><span class="zcrm-pill zcrm-off">✗ 未紐付け</span></div>` +
-    `<div class="zcrm-label">CRM から候補を検索（名前/会社/電話）</div>` +
-    `<input class="zcrm-input" id="zcrm-q" value="${esc(name)}" placeholder="名前や電話番号で検索" />` +
+    `<div class="zcrm-label">名前の一部で CRM を検索して紐付け</div>` +
+    `<input class="zcrm-input" id="zcrm-q" value="${esc(name)}" placeholder="名前の一部で検索" />` +
     `<div id="zcrm-cands" style="margin-top:8px"></div>`;
   const q = ui.contact.querySelector("#zcrm-q");
   const cands = ui.contact.querySelector("#zcrm-cands");
   const run = async () => {
     const term = q.value.trim();
     cands.innerHTML = `<div class="zcrm-sub">検索中…</div>`;
-    const list = term ? await searchContacts(term) : [];
+    const list = term ? await searchContactsByName(term) : [];
     if (!list.length) {
-      cands.innerHTML = `<div class="zcrm-sub">候補なし。CRM に未登録なら <a href="${API_BASE}/view" target="_blank">/view</a> で登録してください。</div>`;
+      cands.innerHTML = `<div class="zcrm-sub">一致する人がいません。CRM 未登録なら <a href="${API_BASE}/view" target="_blank">/view</a> で登録してください。</div>`;
       return;
     }
     cands.innerHTML = "";
@@ -504,42 +492,27 @@ function flashConfirm() {
   if (b) { b.classList.remove("zcrm-pulse"); void b.offsetWidth; b.classList.add("zcrm-pulse"); }
 }
 
+// テンプレートは挿入/コピー専用（追加・削除は admin = /view で管理）。1 行表示で省スペース。
 function renderTemplates() {
   if (!ui.templates) return;
-  if (!templates.length) { ui.templates.innerHTML = `<div class="zcrm-label">（テンプレートなし）</div>`; return; }
+  if (!templates.length) {
+    ui.templates.innerHTML = `<div class="zcrm-sub">テンプレートなし。<a href="${API_BASE}/view" target="_blank">管理画面</a>で追加してください。</div>`;
+    return;
+  }
   ui.templates.innerHTML = "";
   templates.forEach((t) => {
     const div = document.createElement("div");
     div.className = "zcrm-tpl";
     const variant = t.variant ? `<span class="zcrm-pill zcrm-var">${esc(t.variant)}</span>` : "";
     div.innerHTML =
-      `<div class="zcrm-tpl-head"><span class="zcrm-tpl-nm">${esc(t.name)}</span>${variant}</div>` +
-      `<div class="zcrm-tpl-text">${esc(t.body)}</div>` +
-      `<div class="zcrm-tpl-row"><button class="ins">挿入</button><button class="copy">コピー</button><button class="del">削除</button></div>`;
+      `<div class="zcrm-tpl-main" title="${esc(t.body)}">` +
+      `<span class="zcrm-tpl-nm">${esc(t.name)}</span>${variant}` +
+      `<span class="zcrm-tpl-prev">${esc(t.body)}</span></div>` +
+      `<div class="zcrm-tpl-row"><button class="ins" title="入力欄に挿入">挿入</button><button class="copy" title="コピー">⧉</button></div>`;
     div.querySelector(".ins").addEventListener("click", (e) => insertTemplate(t, e.target));
     div.querySelector(".copy").addEventListener("click", (e) => copyText(fillTemplate(t.body), e.target));
-    div.querySelector(".del").addEventListener("click", () => deleteTemplate(t.id));
     ui.templates.appendChild(div);
   });
-}
-
-function openTemplateEditor() {
-  ui.tplEditor.innerHTML =
-    `<input class="zcrm-input" id="zcrm-tpl-name" placeholder="テンプレ名（例: 挨拶A）" style="margin-top:6px" />` +
-    `<input class="zcrm-input" id="zcrm-tpl-variant" placeholder="A/B グループ（任意・例: A）" style="margin-top:6px" />` +
-    `<textarea class="zcrm-input" id="zcrm-tpl-body" rows="3" placeholder="例: Chào {name}, ..." style="margin-top:6px"></textarea>` +
-    `<div class="zcrm-label" style="margin-top:4px">変数: {name} {phone} {email} {company} {position}</div>` +
-    `<button class="zcrm-btn" id="zcrm-tpl-save">保存</button>` +
-    `<button class="zcrm-btn sec" id="zcrm-tpl-cancel">キャンセル</button>`;
-  const nm = ui.tplEditor.querySelector("#zcrm-tpl-name");
-  const va = ui.tplEditor.querySelector("#zcrm-tpl-variant");
-  const bd = ui.tplEditor.querySelector("#zcrm-tpl-body"); nm.focus();
-  ui.tplEditor.querySelector("#zcrm-tpl-save").addEventListener("click", async () => {
-    const name = nm.value.trim(), body = bd.value.trim(), variant = va.value.trim();
-    if (name && body) { await createTemplate(name, body, variant); }
-    ui.tplEditor.innerHTML = "";
-  });
-  ui.tplEditor.querySelector("#zcrm-tpl-cancel").addEventListener("click", () => { ui.tplEditor.innerHTML = ""; });
 }
 
 function esc(s) {
@@ -564,7 +537,7 @@ async function start() {
   setInterval(onTick, 800);
   setInterval(refreshContacts, 10000);
   onTick();
-  console.log("[Zalo CRM] カード起動（本文を読まない版・活動メタデータのみ）");
+  console.log("[SNS CRM] カード起動（本文を読まない版・活動メタデータのみ）");
 }
 
 if (document.body) start();

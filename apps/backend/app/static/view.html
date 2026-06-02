@@ -188,6 +188,33 @@
 
   <!-- A/B テストタブ -->
   <div class="wrap tabpane" id="pane-ab" style="display:none;">
+    <!-- テンプレート管理（追加・削除はここ＝admin で行う） -->
+    <div class="card">
+      <div class="section-head">
+        <div class="section-title">テンプレート管理 — 拡張の挿入候補になる文面（本文は自社文面なので保存可）</div>
+        <button class="btn primary" id="tpl-add-btn">＋ テンプレート追加</button>
+      </div>
+      <div class="co-tools" id="tpl-tools" style="display:none;">
+        <div class="col" style="flex:2;">
+          <div class="lbl">テンプレ名 / A-Bグループ / 本文（変数: {name} {phone} {email} {company} {position}）</div>
+          <div class="rowline" style="margin-top:0;">
+            <input class="search" id="tpl-name" placeholder="テンプレ名（例: 挨拶A）" style="width:auto;flex:1;" />
+            <input class="search" id="tpl-variant" placeholder="A/B（任意）" style="width:90px;" />
+          </div>
+          <textarea id="tpl-body" placeholder="例: Chào {name}, ..." style="margin-top:8px;"></textarea>
+          <div class="rowline">
+            <button class="btn primary" id="tpl-save">追加</button>
+            <span class="co-msg" id="tpl-msg"></span>
+          </div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>テンプレ</th><th>A/B</th><th>本文</th><th></th></tr></thead>
+        <tbody id="tpl-rows"></tbody>
+      </table>
+      <div class="empty" id="tpl-empty" style="display:none;padding:24px;">テンプレートがありません</div>
+    </div>
+
     <div class="card ab">
       <div class="section-title">A/B テスト — テンプレ別成績（本文は保存しません）</div>
       <table>
@@ -317,6 +344,7 @@
       templatesById = {};
       tpls.forEach(t => templatesById[t.id] = t);
       const bodyById = {}; tpls.forEach(t => bodyById[t.id] = t.body);
+      renderTemplateAdmin(tpls);
       const rows = document.getElementById("ab-rows");
       document.getElementById("ab-empty").style.display = stats.length ? "none" : "block";
       const maxRate = Math.max(0.0001, ...stats.map(s => s.reply_rate || 0));
@@ -329,6 +357,45 @@
           <td><span class="bar" style="width:${Math.round((s.reply_rate/maxRate)*80)}px"></span><span class="rate">${pct(s.reply_rate || 0)}</span></td>
           <td>${fmtDur(s.avg_response_seconds)}</td>
         </tr>`).join("");
+    }
+
+    // ---------- Templates (admin: 追加・削除) ----------
+    function renderTemplateAdmin(tpls) {
+      const tb = document.getElementById("tpl-rows");
+      document.getElementById("tpl-empty").style.display = tpls.length ? "none" : "block";
+      tb.innerHTML = tpls.map(t => `
+        <tr data-id="${t.id}">
+          <td class="name">${esc(t.name)}</td>
+          <td>${t.variant ? `<span class="variant">${esc(t.variant)}</span>` : ""}</td>
+          <td class="tpl-body" title="${esc(t.body)}">${esc(t.body)}</td>
+          <td><button class="btn danger tpl-del">削除</button></td>
+        </tr>`).join("");
+      tb.querySelectorAll(".tpl-del").forEach(b => b.addEventListener("click", async () => {
+        const id = b.closest("tr").dataset.id;
+        if (!confirm("このテンプレートを削除しますか？")) return;
+        await fetch(`${API}/templates/${id}`, { method:"DELETE" });
+        loadStats();
+      }));
+    }
+
+    async function addTemplate() {
+      const name = document.getElementById("tpl-name").value.trim();
+      const variant = document.getElementById("tpl-variant").value.trim();
+      const body = document.getElementById("tpl-body").value.trim();
+      const msg = document.getElementById("tpl-msg");
+      if (!name || !body) { msg.textContent = "テンプレ名と本文は必須です"; return; }
+      msg.textContent = "追加中…";
+      try {
+        await fetch(`${API}/templates`, {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ name, body, variant: variant || null })
+        });
+        document.getElementById("tpl-name").value = "";
+        document.getElementById("tpl-variant").value = "";
+        document.getElementById("tpl-body").value = "";
+        msg.textContent = "追加しました";
+        loadStats();
+      } catch (e) { msg.textContent = "失敗: " + e.message; }
     }
 
     // ---------- Contacts ----------
@@ -453,6 +520,13 @@
       updateSelBar();
     });
     document.getElementById("del-btn").addEventListener("click", deleteSelected);
+    document.getElementById("tpl-add-btn").addEventListener("click", () => {
+      const el = document.getElementById("tpl-tools");
+      const open = el.style.display === "none";
+      el.style.display = open ? "flex" : "none";
+      if (open) document.getElementById("tpl-name").focus();
+    });
+    document.getElementById("tpl-save").addEventListener("click", addTemplate);
     document.getElementById("bulk-btn").addEventListener("click", bulkImport);
     document.getElementById("csv-btn").addEventListener("click", csvImport);
     document.getElementById("close").addEventListener("click", closeDrawer);

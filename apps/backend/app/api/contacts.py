@@ -225,13 +225,17 @@ async def delete_contact(contact_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("", response_model=list[ContactListItem])
 async def list_contacts(
     q: Optional[str] = None,
+    name: Optional[str] = None,
     company_id: Optional[int] = None,
     source: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
 ):
     """List contacts (most recent first) with activity counts + company name.
 
-    `q`: partial match on name / company / phone / zalo_name / headline / current_company.
+    `q`: broad partial match on name / company / phone / zalo_name / headline / current_company.
+    `name`: precise people search — every token must appear in name OR zalo_name
+            (AND across tokens). Used by the Zalo panel so unrelated rows that merely
+            share a common token (e.g. "Le") are not offered as candidates.
     `company_id`, `source`: optional filters.
     """
     count_subq = (
@@ -258,6 +262,13 @@ async def list_contacts(
         stmt = stmt.where(ContactModel.company_id == company_id)
     if source:
         stmt = stmt.where(ContactModel.source == source)
+
+    if name and name.strip():
+        # Every token must hit name OR zalo_name → precise, order-independent
+        # ("Hieu Le" matches "Le Van Hieu"), without common-token false matches.
+        for tok in name.split():
+            like = f"%{tok}%"
+            stmt = stmt.where(ContactModel.name.ilike(like) | ContactModel.zalo_name.ilike(like))
 
     if q and q.strip():
         tokens = q.split()

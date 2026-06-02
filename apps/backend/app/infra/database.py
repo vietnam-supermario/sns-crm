@@ -17,10 +17,20 @@ class Base(DeclarativeBase):
     """Declarative base for all ORM models."""
 
 
+# Supabase poolers terminate TLS with a self-signed CA that isn't in the system
+# trust store, so libpq 'verify-full' fails. 'require' still encrypts the wire
+# (a non-SSL server would reject it) without pinning that CA — the connection
+# string Supabase itself documents. Only applied for *.supabase.* hosts; local
+# Postgres stays plaintext.
+_connect_args: dict = {}
+if "supabase." in settings.DATABASE_URL:
+    _connect_args["ssl"] = "require"
+
 engine = create_async_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
     echo=False,
+    connect_args=_connect_args,
 )
 
 async_session_maker = async_sessionmaker(

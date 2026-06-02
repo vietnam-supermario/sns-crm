@@ -1,0 +1,15 @@
+# Core FastAPI (subset of sales-crm stack)
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# SQLAlchemy with async support + Postgres driver
+sqlalchemy[asyncio]==2.0.23
+asyncpg==0.29.0
+
+# Config / validation
+pydantic[email]~=2.11.7
+pydantic-settings~=2.10.1
+python-dotenv==1.0.0
+
+# Multipart form parsing (CSV company import upload)
+python-multipart==0.0.6

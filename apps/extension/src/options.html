@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CRM Platform — Settings</title>
+    <style>
+      body {
+        font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+        max-width: 560px; margin: 40px auto; padding: 0 20px; color: #1d2226;
+      }
+      h1 { font-size: 20px; }
+      label { display: block; margin: 18px 0 6px; font-weight: 600; font-size: 14px; }
+      input[type="text"], input[type="password"] {
+        width: 100%; padding: 9px 11px; border: 1px solid #c7d0d8; border-radius: 6px;
+        font-size: 14px; box-sizing: border-box;
+      }
+      .hint { color: #5e6d77; font-size: 12px; margin-top: 4px; }
+      button {
+        margin-top: 22px; padding: 10px 20px; border: none; border-radius: 20px;
+        background: #0a66c2; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+      }
+      button:hover { background: #084a8f; }
+      #status { margin-left: 12px; font-size: 13px; }
+      .ok { color: #0a7d33; }
+      .err { color: #b00020; }
+      .card { background: #f3f6f8; border-radius: 8px; padding: 4px 16px 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>CRM Platform — Settings</h1>
+    <div class="card">
+      <label for="apiBaseUrl">Backend API base URL</label>
+      <input type="text" id="apiBaseUrl" placeholder="http://localhost:8010" />
+      <div class="hint">統合バックエンド。LinkedIn取得は <code>&lt;base&gt;/contacts/linkedin</code> にPOSTされます（ローカル限定・認証なし）。</div>
+
+      <label for="accountLabel">Your account label (optional)</label>
+      <input type="text" id="accountLabel" placeholder="e.g. dishiguro@zigexn.vn" />
+      <div class="hint"><code>captured_by</code> として保存され、どのアカウントで取得したか分かります。</div>
+    </div>
+
+    <div>
+      <button id="save">Save</button>
+      <button id="test" style="background:#eef3f8;color:#0a66c2;">Test connection</button>
+      <span id="status"></span>
+    </div>
+
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "CRM Platform — LinkedIn capture + Zalo linking",
+  "version": "0.3.0",
+  "description": "LinkedInの公開プロフィールを取得して会社に紐付け、Zalo Webで本文を読まずに活動メタを記録する統合CRM（ローカル運用）。",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "http://localhost:8010/*",
+    "https://www.linkedin.com/*",
+    "https://linkedin.com/*",
+    "https://chat.zalo.me/*"
+  ],
+  "background": { "service_worker": "src/background.js" },
+  "action": {
+    "default_title": "CRM Platform",
+    "default_popup": "src/popup.html"
+  },
+  "options_ui": { "page": "src/options.html", "open_in_tab": true },
+  "content_scripts": [
+    {
+      "matches": ["https://www.linkedin.com/in/*"],
+      "js": ["src/linkedin.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://chat.zalo.me/*"],
+      "js": ["src/config.js", "src/zalo.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

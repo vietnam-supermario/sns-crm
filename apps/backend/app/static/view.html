@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM Platform — LinkedIn + Zalo</title>
+  <style>
+    :root { --bg:#f7f8fa; --panel:#fff; --line:#e6e8ec; --text:#1f2733; --muted:#8a93a2;
+      --accent:#2563eb; --sent:#dbeafe; --recv:#f1f3f5; --hover:#f0f5ff; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; font-size:14px; }
+    header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line);
+      display:flex; align-items:center; gap:12px; padding:14px 22px; }
+    header h1 { font-size:17px; margin:0; }
+    header .count { color:var(--muted); font-size:13px; }
+    header .spacer { flex:1; }
+    .search { padding:8px 12px; border:1px solid var(--line); border-radius:8px; font-size:14px; width:280px; }
+    .btn { padding:8px 14px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; font-size:13px; }
+    .btn:hover { background:#f3f4f6; }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn.primary:hover { background:#1d4ed8; }
+    .btn.danger { background:#dc2626; color:#fff; border-color:#dc2626; }
+    .btn.danger:hover { background:#b91c1c; }
+    .bulk-bar { display:flex; align-items:center; gap:12px; padding:12px 14px;
+      background:#fff7f7; border-bottom:1px solid var(--line); }
+    .bulk-bar .sel-n { font-weight:600; }
+    td.cb, th.cb { width:36px; text-align:center; }
+    .row-cb, #sel-all { width:16px; height:16px; cursor:pointer; }
+    .wrap { padding:22px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:22px; }
+    table { width:100%; border-collapse:collapse; }
+    thead th { background:#fafbfc; text-align:left; font-size:12px; color:var(--muted);
+      font-weight:600; padding:11px 14px; border-bottom:2px solid var(--line); white-space:nowrap; }
+    tbody td { padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    tbody tr { cursor:pointer; }
+    tbody tr:hover { background:var(--hover); }
+    tbody tr:last-child td { border-bottom:none; }
+    .name { font-weight:600; }
+    .sub { color:var(--muted); font-size:12px; }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+    .badge { display:inline-block; min-width:22px; text-align:center; padding:2px 8px; border-radius:999px;
+      background:#eef2ff; color:#3730a3; font-size:12px; font-weight:600; }
+    .linked-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+    .ld-on { background:#16a34a; } .ld-off { background:#d1d5db; }
+    a.li { color:var(--accent); text-decoration:none; } a.li:hover { text-decoration:underline; }
+    .empty { padding:60px; text-align:center; color:var(--muted); }
+    .trunc { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    /* chips / pills */
+    .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .src-linkedin { background:#e0ecff; color:#1d4ed8; }
+    .src-zalo { background:#e6f7ec; color:#0a7d33; }
+    .src-manual { background:#eceff1; color:#5e6d77; }
+    .cs-connected { background:#d6f5e0; color:#0a7d33; }
+    .cs-pending { background:#fff1cc; color:#8a6100; }
+    .cs-not_connected { background:#ffe0e0; color:#b00020; }
+    .cs-self { background:#e3e8ff; color:#2741b0; }
+    .cs-unknown { background:#eceff1; color:#8a93a2; }
+    /* companies panel */
+    .co-tools { display:flex; gap:18px; flex-wrap:wrap; padding:16px 18px; border-bottom:1px solid var(--line); }
+    .co-tools .col { flex:1; min-width:260px; }
+    .co-tools textarea { width:100%; height:62px; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; font-size:13px; resize:vertical; }
+    .co-tools .lbl { font-weight:700; font-size:12px; color:var(--muted); margin-bottom:6px; }
+    .co-tools .rowline { display:flex; gap:8px; align-items:center; margin-top:8px; }
+    .co-msg { font-size:12px; color:var(--muted); margin-left:4px; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; padding:14px 18px; }
+    .chip { padding:5px 11px; border:1px solid var(--line); border-radius:999px; background:#fff; cursor:pointer; font-size:13px; }
+    .chip:hover { background:#f3f4f6; }
+    .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .chip .cnt { opacity:.7; font-size:11px; margin-left:5px; }
+    /* Drawer */
+    .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:10; }
+    .backdrop.open { display:block; }
+    .drawer { position:fixed; top:0; right:0; height:100%; width:480px; max-width:92vw; background:var(--panel);
+      box-shadow:-8px 0 30px rgba(0,0,0,.18); transform:translateX(100%); transition:transform .22s ease; z-index:11;
+      display:flex; flex-direction:column; }
+    .drawer.open { transform:translateX(0); }
+    .drawer .dhead { padding:18px 20px; border-bottom:1px solid var(--line); }
+    .drawer .dname { font-size:18px; font-weight:700; }
+    .drawer .meta { display:grid; grid-template-columns:auto 1fr; gap:5px 12px; margin-top:10px; font-size:13px; }
+    .drawer .meta .k { color:var(--muted); }
+    .drawer .close { float:right; cursor:pointer; color:var(--muted); font-size:20px; }
+    .drawer .dbody { flex:1; overflow-y:auto; padding:16px 20px; }
+    .msgs { width:100%; border-collapse:collapse; }
+    .msgs th { text-align:left; font-size:11px; color:var(--muted); padding:6px 8px; border-bottom:1px solid var(--line); }
+    .msgs td { padding:8px; border-bottom:1px solid #f0f1f3; font-size:13px; vertical-align:top; }
+    .dir { display:inline-block; padding:1px 7px; border-radius:6px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .dir.sent { background:var(--sent); color:#1e40af; } .dir.received { background:var(--recv); color:#374151; }
+    .time { color:var(--muted); font-size:12px; white-space:nowrap; }
+    .section-title { font-size:14px; font-weight:700; margin:0; padding:16px 18px 0; }
+    .ab .bar { display:inline-block; height:8px; border-radius:4px; background:var(--accent); vertical-align:middle; margin-right:6px; min-width:2px; }
+    .ab .rate { font-weight:600; }
+    .variant { display:inline-block; padding:1px 7px; border-radius:6px; background:#eef2ff; color:#3730a3; font-size:11px; font-weight:600; margin-left:6px; }
+    .tpl-body { color:var(--muted); font-size:12px; max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .note { color:var(--muted); font-size:12px; margin:6px 18px 16px; }
+    /* tabs */
+    .tabs { display:flex; gap:4px; padding:0 22px; background:var(--panel); border-bottom:1px solid var(--line); }
+    .tab { padding:12px 18px; border:none; background:none; cursor:pointer; font-size:14px;
+      color:var(--muted); border-bottom:2px solid transparent; font-weight:600; }
+    .tab:hover { color:var(--text); }
+    .tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+    .section-head { display:flex; align-items:center; justify-content:space-between; padding:16px 18px 0; }
+    .section-head .section-title { padding:0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CRM Platform <span class="sub">— LinkedIn + Zalo</span></h1>
+    <span class="count" id="count"></span>
+    <span class="spacer"></span>
+    <input class="search" id="search" placeholder="名前・会社・電話・肩書きで検索…" />
+    <button class="btn" id="refresh">↻ 更新</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="company">会社マスター</button>
+    <button class="tab" data-tab="candidates">候補者</button>
+    <button class="tab" data-tab="ab">A/B テスト</button>
+  </nav>
+
+  <!-- 会社マスタータブ -->
+  <div class="wrap tabpane" id="pane-company">
+    <!-- 会社追加 -->
+    <div class="card">
+      <div class="section-head">
+        <div class="section-title">会社マスター — 会社名を起点にする</div>
+        <button class="btn primary" id="add-company-btn">＋ 会社追加</button>
+      </div>
+      <div class="co-tools" id="co-tools" style="display:none;">
+        <div class="col">
+          <div class="lbl">貼り付け一括追加（改行 / カンマ区切り）</div>
+          <textarea id="bulk-text" placeholder="Nguyen Kim JSC&#10;Thibidi&#10;FPT Software"></textarea>
+          <div class="rowline">
+            <button class="btn primary" id="bulk-btn">追加</button>
+            <span class="co-msg" id="bulk-msg"></span>
+          </div>
+        </div>
+        <div class="col">
+          <div class="lbl">CSV から追加（1列目=会社名、任意で domain, note）</div>
+          <input type="file" id="csv-file" accept=".csv,text/csv" />
+          <div class="rowline">
+            <button class="btn" id="csv-btn">CSV を取込</button>
+            <span class="co-msg" id="csv-msg"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 会社リスト -->
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>会社名</th><th>ドメイン</th><th>候補者数</th><th>LinkedIn</th><th></th></tr>
+        </thead>
+        <tbody id="company-rows"></tbody>
+      </table>
+      <div class="empty" id="company-empty" style="display:none;">会社がありません。「＋ 会社追加」から登録してください。</div>
+    </div>
+  </div>
+
+  <!-- 候補者タブ -->
+  <div class="wrap tabpane" id="pane-candidates" style="display:none;">
+    <!-- 会社で絞り込み -->
+    <div class="card">
+      <div class="section-title">会社で絞り込み</div>
+      <div class="chips" id="company-chips"></div>
+    </div>
+
+    <!-- 連絡先（候補者） -->
+    <div class="card">
+      <div class="bulk-bar" id="bulk-bar" style="display:none;">
+        <span class="sel-n" id="sel-count">0 件選択中</span>
+        <button class="btn danger" id="del-btn">選択した候補者を削除</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th class="cb"><input type="checkbox" id="sel-all" title="全選択" /></th>
+            <th>名前</th><th>会社</th><th>肩書き/役職</th><th>接続</th><th>Source</th>
+            <th>電話番号</th><th>活動</th><th>作成日</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" style="display:none;">候補者がいません</div>
+    </div>
+  </div>
+
+  <!-- A/B テストタブ -->
+  <div class="wrap tabpane" id="pane-ab" style="display:none;">
+    <div class="card ab">
+      <div class="section-title">A/B テスト — テンプレ別成績（本文は保存しません）</div>
+      <table>
+        <thead>
+          <tr><th>テンプレ</th><th>本文</th><th>送信</th><th>返信</th><th>返信率</th><th>平均反応時間</th></tr>
+        </thead>
+        <tbody id="ab-rows"></tbody>
+      </table>
+      <div class="empty" id="ab-empty" style="display:none;padding:24px;">テンプレがありません</div>
+      <p class="note">返信率＝返信が来た送信の割合。平均反応時間は信頼できる返信のみ。</p>
+    </div>
+  </div>
+
+  <div class="backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer">
+    <div class="dhead">
+      <span class="close" id="close">✕</span>
+      <div class="dname" id="d-name"></div>
+      <div class="meta" id="d-meta"></div>
+    </div>
+    <div class="dbody" id="d-body"></div>
+  </aside>
+
+  <script>
+    const API = location.origin;
+    let contacts = [];
+    let templatesById = {};
+    let companyFilter = null;       // company_id or null
+    let companyFilterName = "";
+    const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    const fmt = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? t : d.toLocaleString(); };
+    const fmtDate = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? t : d.toLocaleDateString(); };
+    const fmtDur = (s) => { if (s == null) return "-"; if (s < 60) return `${s}秒`; if (s < 3600) return `${Math.round(s/60)}分`; return `${(s/3600).toFixed(1)}時間`; };
+    const pct = (r) => `${(r*100).toFixed(0)}%`;
+
+    const sourcePill = (s) => `<span class="pill src-${esc(s||"manual")}">${esc(s||"manual")}</span>`;
+    const connPill = (c) => {
+      if (!c || c.connection_status === "unknown") return '<span class="sub">-</span>';
+      const deg = c.connection_degree ? ` ${esc(c.connection_degree)}` : "";
+      return `<span class="pill cs-${esc(c.connection_status)}">${esc(c.connection_status)}${deg}</span>`;
+    };
+    const companyLabel = (c) => esc(c.company_name || c.company || "");
+
+    // ---------- Companies ----------
+    let companies = [];
+    // Google search that surfaces a company's LinkedIn page.
+    const liSearchUrl = (name) => `https://www.google.com/search?q=${encodeURIComponent(name + " LinkedIn")}`;
+
+    async function loadCompanies() {
+      try { companies = await (await fetch(`${API}/companies`)).json(); } catch (e) { companies = []; }
+      renderCompanyChips();
+      renderCompanyTable();
+    }
+
+    // 候補者タブの絞り込みチップ
+    function renderCompanyChips() {
+      const chips = document.getElementById("company-chips");
+      const all = `<span class="chip ${companyFilter==null?"active":""}" data-id="">全件</span>`;
+      chips.innerHTML = all + companies.map(co =>
+        `<span class="chip ${companyFilter===co.id?"active":""}" data-id="${co.id}" data-name="${esc(co.name)}">${esc(co.name)}<span class="cnt">${co.contact_count}</span></span>`
+      ).join("");
+      chips.querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => {
+        setCompanyFilter(ch.dataset.id ? Number(ch.dataset.id) : null, ch.dataset.name || "");
+      }));
+    }
+
+    // 会社マスタータブの管理テーブル
+    function renderCompanyTable() {
+      const tb = document.getElementById("company-rows");
+      document.getElementById("company-empty").style.display = companies.length ? "none" : "block";
+      tb.innerHTML = companies.map(co => `
+        <tr data-id="${co.id}" data-name="${esc(co.name)}">
+          <td class="name">${esc(co.name)}</td>
+          <td class="sub">${esc(co.domain || "")}</td>
+          <td><span class="badge">${co.contact_count ?? 0}</span></td>
+          <td><a class="li" href="${liSearchUrl(co.name)}" target="_blank" rel="noopener">LinkedIn 検索 ↗</a></td>
+          <td><button class="btn see-btn">候補者を見る →</button></td>
+        </tr>`).join("");
+      tb.querySelectorAll(".see-btn").forEach(b => b.addEventListener("click", () => {
+        const tr = b.closest("tr");
+        setCompanyFilter(Number(tr.dataset.id), tr.dataset.name);
+        switchTab("candidates");
+      }));
+    }
+
+    function setCompanyFilter(id, name) {
+      companyFilter = id;
+      companyFilterName = name || "";
+      renderCompanyChips();
+      loadContacts();
+    }
+
+    async function bulkImport() {
+      const text = document.getElementById("bulk-text").value.trim();
+      const msg = document.getElementById("bulk-msg");
+      if (!text) { msg.textContent = "会社名を入力してください"; return; }
+      msg.textContent = "インポート中…";
+      try {
+        const r = await (await fetch(`${API}/companies/bulk`, {
+          method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ text })
+        })).json();
+        msg.textContent = `追加 ${r.created} 件 / スキップ ${r.skipped} 件`;
+        document.getElementById("bulk-text").value = "";
+        loadCompanies();
+      } catch (e) { msg.textContent = "失敗: " + e.message; }
+    }
+
+    async function csvImport() {
+      const f = document.getElementById("csv-file").files[0];
+      const msg = document.getElementById("csv-msg");
+      if (!f) { msg.textContent = "CSVファイルを選択してください"; return; }
+      msg.textContent = "取込中…";
+      try {
+        const fd = new FormData(); fd.append("file", f);
+        const r = await (await fetch(`${API}/companies/import-csv`, { method:"POST", body: fd })).json();
+        msg.textContent = `追加 ${r.created} 件 / スキップ ${r.skipped} 件`;
+        document.getElementById("csv-file").value = "";
+        loadCompanies();
+      } catch (e) { msg.textContent = "失敗: " + e.message; }
+    }
+
+    // ---------- A/B stats ----------
+    async function loadStats() {
+      let stats = [], tpls = [];
+      try { stats = await (await fetch(`${API}/stats/templates`)).json(); } catch (e) {}
+      try { tpls = await (await fetch(`${API}/templates`)).json(); } catch (e) {}
+      templatesById = {};
+      tpls.forEach(t => templatesById[t.id] = t);
+      const bodyById = {}; tpls.forEach(t => bodyById[t.id] = t.body);
+      const rows = document.getElementById("ab-rows");
+      document.getElementById("ab-empty").style.display = stats.length ? "none" : "block";
+      const maxRate = Math.max(0.0001, ...stats.map(s => s.reply_rate || 0));
+      rows.innerHTML = stats.map(s => `
+        <tr>
+          <td><span class="name">${esc(s.name)}</span>${s.variant ? `<span class="variant">${esc(s.variant)}</span>` : ""}</td>
+          <td class="tpl-body" title="${esc(bodyById[s.template_id] || "")}">${esc(bodyById[s.template_id] || "")}</td>
+          <td>${s.sent}</td>
+          <td>${s.replied}</td>
+          <td><span class="bar" style="width:${Math.round((s.reply_rate/maxRate)*80)}px"></span><span class="rate">${pct(s.reply_rate || 0)}</span></td>
+          <td>${fmtDur(s.avg_response_seconds)}</td>
+        </tr>`).join("");
+    }
+
+    // ---------- Contacts ----------
+    async function loadContacts() {
+      const url = companyFilter ? `${API}/contacts?company_id=${companyFilter}` : `${API}/contacts`;
+      contacts = await (await fetch(url)).json();
+      render();
+    }
+
+    async function loadAll() { await Promise.all([loadStats(), loadCompanies(), loadContacts()]); }
+
+    function render() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      const list = contacts.filter(c => !q || [c.name,c.company,c.company_name,c.position,c.headline,c.current_company,c.phone,c.email,c.zalo_name]
+        .some(v => (v||"").toLowerCase().includes(q)));
+      const scope = companyFilter ? `（${esc(companyFilterName)}）` : "";
+      document.getElementById("count").textContent = `${list.length} 件 ${scope}`;
+      const rows = document.getElementById("rows");
+      document.getElementById("empty").style.display = list.length ? "none" : "block";
+      rows.innerHTML = list.map(c => `
+        <tr data-id="${c.id}">
+          <td class="cb"><input type="checkbox" class="row-cb" data-id="${c.id}" /></td>
+          <td><span class="linked-dot ${c.zalo_name ? "ld-on" : "ld-off"}" title="${c.zalo_name ? "Zalo紐付け済み: "+esc(c.zalo_name) : "未紐付け"}"></span><span class="name">${esc(c.name || c.zalo_name || "(名前なし)")}</span></td>
+          <td class="trunc">${companyLabel(c)}</td>
+          <td class="trunc">${esc(c.position || c.headline || "")}</td>
+          <td>${connPill(c)}</td>
+          <td>${sourcePill(c.source)}</td>
+          <td class="mono">${esc(c.phone || "")}</td>
+          <td><span class="badge">${c.activity_count ?? 0}</span></td>
+          <td class="sub">${fmtDate(c.created_at)}</td>
+        </tr>`).join("");
+      rows.querySelectorAll("tr").forEach(tr => tr.addEventListener("click", (e) => {
+        if (e.target.closest(".cb")) return;   // チェックボックス操作では詳細を開かない
+        openDrawer(Number(tr.dataset.id));
+      }));
+      rows.querySelectorAll(".row-cb").forEach(cb => cb.addEventListener("change", updateSelBar));
+      updateSelBar();
+    }
+
+    // ---------- 選択削除 ----------
+    function selectedIds() {
+      return [...document.querySelectorAll(".row-cb:checked")].map(cb => Number(cb.dataset.id));
+    }
+    function updateSelBar() {
+      const n = selectedIds().length;
+      const all = document.querySelectorAll(".row-cb").length;
+      document.getElementById("bulk-bar").style.display = n ? "flex" : "none";
+      document.getElementById("sel-count").textContent = `${n} 件選択中`;
+      document.getElementById("sel-all").checked = all > 0 && n === all;
+    }
+    async function deleteSelected() {
+      const ids = selectedIds();
+      if (!ids.length) return;
+      if (!confirm(`${ids.length} 件の連絡先を削除します。\n紐づく活動履歴も削除され、元に戻せません。よろしいですか？`)) return;
+      const r = await (await fetch(`${API}/contacts/delete`, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ ids })
+      })).json();
+      await loadAll();   // 件数・会社チップ・テーブルを再取得
+    }
+
+    async function openDrawer(id) {
+      const c = await (await fetch(`${API}/contacts/${id}`)).json();
+      document.getElementById("d-name").textContent = c.name || c.zalo_name || "(名前なし)";
+      const liUrl = c.linkedin_url || c.linkedin;
+      document.getElementById("d-meta").innerHTML = `
+        <span class="k">Source</span><span>${sourcePill(c.source)}</span>
+        <span class="k">会社</span><span>${companyLabel(c) || "-"}</span>
+        <span class="k">現在の会社</span><span>${esc(c.current_company || "-")}</span>
+        <span class="k">役職</span><span>${esc(c.position || "-")}</span>
+        <span class="k">肩書き</span><span>${esc(c.headline || "-")}</span>
+        <span class="k">場所</span><span>${esc(c.location || "-")}</span>
+        <span class="k">大学</span><span>${esc(c.education || "-")}</span>
+        <span class="k">接続</span><span>${connPill(c)}</span>
+        <span class="k">電話</span><span class="mono">${esc(c.phone || "-")}</span>
+        <span class="k">メール</span><span>${esc(c.email || "-")}</span>
+        <span class="k">LinkedIn</span><span>${liUrl ? `<a class="li" href="${esc(liUrl)}" target="_blank">プロフィール ↗</a>` : "-"}</span>
+        <span class="k">Zalo名</span><span>${esc(c.zalo_name || "（未紐付け）")}</span>
+        <span class="k">メモ</span><span>${esc(c.note || "-")}</span>`;
+      const acts = c.activities || [];
+      document.getElementById("d-body").innerHTML = acts.length ? `
+        <table class="msgs">
+          <thead><tr><th>時刻</th><th>種別</th><th>テンプレ</th><th>反応時間</th></tr></thead>
+          <tbody>${acts.map(a => {
+            const isSent = a.event_type === "sent";
+            const tpl = a.template_id != null && templatesById[a.template_id] ? templatesById[a.template_id] : null;
+            const tplLabel = tpl ? esc(tpl.name) + (tpl.variant ? ` (${esc(tpl.variant)})` : "") : (isSent ? "-" : "");
+            return `<tr><td class="time">${fmt(a.occurred_at)}</td>
+              <td><span class="dir ${isSent?"sent":"received"}">${isSent?"送信":"返信"}</span></td>
+              <td>${tplLabel}</td>
+              <td>${a.event_type==="reply" ? fmtDur(a.response_seconds) : "-"}</td></tr>`;
+          }).join("")}</tbody>
+        </table>
+        <p class="note">本文は記録していません（メタデータのみ）。</p>` : `<div class="empty">まだ活動がありません</div>`;
+      document.getElementById("drawer").classList.add("open");
+      document.getElementById("backdrop").classList.add("open");
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawer").classList.remove("open");
+      document.getElementById("backdrop").classList.remove("open");
+    }
+    // ---------- Tabs ----------
+    const PANES = { company: "pane-company", candidates: "pane-candidates", ab: "pane-ab" };
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+      for (const [key, id] of Object.entries(PANES)) {
+        document.getElementById(id).style.display = key === name ? "" : "none";
+      }
+    }
+    document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
+    document.getElementById("add-company-btn").addEventListener("click", () => {
+      const el = document.getElementById("co-tools");
+      const open = el.style.display === "none";
+      el.style.display = open ? "flex" : "none";
+      if (open) document.getElementById("bulk-text").focus();
+    });
+
+    document.getElementById("refresh").addEventListener("click", loadAll);
+    document.getElementById("search").addEventListener("input", render);
+    document.getElementById("sel-all").addEventListener("change", (e) => {
+      document.querySelectorAll(".row-cb").forEach(cb => cb.checked = e.target.checked);
+      updateSelBar();
+    });
+    document.getElementById("del-btn").addEventListener("click", deleteSelected);
+    document.getElementById("bulk-btn").addEventListener("click", bulkImport);
+    document.getElementById("csv-btn").addEventListener("click", csvImport);
+    document.getElementById("close").addEventListener("click", closeDrawer);
+    document.getElementById("backdrop").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+    loadAll();
+  </script>
+</body>
+</html>

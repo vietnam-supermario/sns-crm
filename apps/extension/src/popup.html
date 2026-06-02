@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CRM Platform — LinkedIn capture</title>
+    <style>
+      :root { color-scheme: light; }
+      body {
+        font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+        width: 320px;
+        margin: 0;
+        padding: 14px 16px;
+        color: #1d2226;
+        background: #fff;
+      }
+      h1 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 6px; }
+      .logo { color: #0a66c2; font-weight: 800; }
+      .row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-size: 13px; }
+      .stat { display: flex; gap: 16px; margin: 10px 0; }
+      .stat div { flex: 1; text-align: center; background: #f3f6f8; border-radius: 8px; padding: 8px 0; }
+      .stat .num { font-size: 20px; font-weight: 700; }
+      .stat .lbl { font-size: 11px; color: #5e6d77; }
+      button {
+        width: 100%; padding: 9px; border: none; border-radius: 20px;
+        background: #0a66c2; color: #fff; font-size: 13px; font-weight: 600;
+        cursor: pointer; margin-top: 8px;
+      }
+      button:hover { background: #084a8f; }
+      button.secondary { background: #eef3f8; color: #0a66c2; }
+      button.secondary:hover { background: #e1ebf5; }
+      .muted { color: #5e6d77; font-size: 12px; }
+      .ok { color: #0a7d33; }
+      .err { color: #b00020; }
+      .toggle { display: flex; align-items: center; gap: 8px; }
+      textarea#note { width: 100%; min-height: 46px; border: 1px solid #c7d0d8; border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 13px; resize: vertical; margin-top: 4px; box-sizing: border-box; }
+      .preview { margin-top: 10px; border: 1px solid #e3e3e1; border-radius: 8px; overflow: hidden; }
+      .preview .ptitle { background: #f3f6f8; padding: 6px 10px; font-size: 11px; font-weight: 700; color: #5e6d77; }
+      .prow { display: flex; gap: 8px; padding: 5px 10px; font-size: 12px; border-top: 1px solid #f0f2f4; }
+      .pk { flex: 0 0 64px; color: #5e6d77; }
+      .pv { flex: 1; word-break: break-word; }
+      .pv.miss { color: #b00020; font-style: italic; }
+      #msg { font-size: 12px; margin-top: 8px; min-height: 16px; }
+      a { color: #0a66c2; cursor: pointer; }
+      hr { border: none; border-top: 1px solid #eef0f2; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <h1><span class="logo">in</span> CRM — LinkedIn capture</h1>
+
+    <div class="stat">
+      <div><div class="num" id="saved">0</div><div class="lbl">Saved</div></div>
+      <div><div class="num" id="failed">0</div><div class="lbl">Failed</div></div>
+    </div>
+
+    <div class="row toggle">
+      <label for="autoCapture">Auto-capture on visit</label>
+      <input type="checkbox" id="autoCapture" />
+    </div>
+
+    <textarea id="note" placeholder="メモ（任意）— このプロフィールに残すメモ"></textarea>
+    <button id="captureNow">Capture this profile now</button>
+    <button id="openOptions" class="secondary">Settings</button>
+
+    <div id="msg" class="muted"></div>
+    <div id="preview" class="preview" hidden></div>
+
+    <hr />
+    <div class="row"><span class="muted">Backend</span><span id="backendState" class="muted">—</span></div>
+    <div class="row"><span class="muted">Last saved</span><span id="lastSaved" class="muted">—</span></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

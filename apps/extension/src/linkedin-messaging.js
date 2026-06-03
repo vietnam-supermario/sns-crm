@@ -79,9 +79,14 @@
   }
 
   // ---- BE 連携（すべて background 経由） ----
+  let _tplSig = "";   // 直近に描画したテンプレ署名。admin 更新を取り込みつつ無駄な再描画を避ける。
   async function loadTemplates() {
     const r = await send({ type: "LOAD_TEMPLATES", channel: "linkedin" });
-    templates = r && r.ok ? r.templates || [] : [];
+    if (!(r && r.ok)) return;                  // 失敗時は既存テンプレを保持（消さない）
+    templates = r.templates || [];
+    const sig = JSON.stringify(templates.map((t) => [t.id, t.name, t.body, t.variant]));
+    if (sig === _tplSig) return;
+    _tplSig = sig;
     renderTemplates();
   }
 
@@ -96,7 +101,8 @@
   }
 
   async function record(payload) {
-    const body = { client_key: uuid(), occurred_at: new Date().toISOString(), ...payload };
+    // この content script は LinkedIn 専用なので channel=linkedin を常に付与（レポート集計用）。
+    const body = { client_key: uuid(), occurred_at: new Date().toISOString(), channel: "linkedin", ...payload };
     if (postedKeys.has(body.client_key)) return null;
     postedKeys.add(body.client_key);
     const r = await send({ type: "RECORD_ACTIVITY", payload: body });
@@ -327,6 +333,7 @@
     observer.observe(document.body, { childList: true, subtree: true });
 
     setInterval(onThreadMaybeChanged, 1500);
+    setInterval(loadTemplates, 10000);   // admin でのテンプレ更新を ~10 秒で取り込む（変化時のみ再描画）
     // pending の自動失効
     setInterval(() => {
       if (pendingTemplate && Date.now() - pendingTemplate.armedMs > PENDING_TTL_MS) { pendingTemplate = null; renderConfirm(); }

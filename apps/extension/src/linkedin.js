@@ -201,8 +201,17 @@
    */
   function getConnectionStatus(degree) {
     if (isSelfProfile()) return "self";
-    // "Pending" / 保留中 / Đang chờ — a sent-but-unaccepted invite.
-    if (hasActionLabel(["pending", "保留", "đang chờ", "dang cho"])) return "pending";
+    // 友達申請を送った相手 → pending。送信後の UI は環境により様々なので、
+    // 「保留中」表示だけでなく「取り消す / Withdraw」「招待を送信済み」も拾う。
+    // これらのラベルは未承認の招待が出ている相手にしか現れないため pending の確実な signal。
+    if (hasActionLabel([
+      "pending", "保留",                                  // en / ja: Pending / 保留中
+      "đang chờ", "dang cho",                              // vi: Đang chờ
+      "withdraw", "招待を取り消", "申請を取り消", "取り消", // 取り消し（Withdraw invitation）
+      "rút lại", "rut lai", "hủy lời mời", "huy loi moi",  // vi: 取り消し
+      "invitation sent", "招待を送信", "申請済み", "送信済み", // 送信済み表示
+      "đã gửi lời mời", "da gui loi moi",                  // vi: 送信済み
+    ])) return "pending";
     // A Connect action means we are NOT connected — overrides any degree value.
     if (hasConnectAction()) return "not_connected";
     if (degree === "1st") return "connected";
@@ -454,6 +463,7 @@
     const sh = host.attachShadow({ mode: "open" });
     sh.innerHTML = `
       <style>
+        :host { color-scheme: light; }
         * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
         .launcher { position:fixed; right:0; top:460px; z-index:2147483646; display:flex;
           flex-direction:column; align-items:center; gap:6px; padding:11px 7px; cursor:pointer;
@@ -492,7 +502,8 @@
         .seclbl { font-size:11px; font-weight:700; color:#8a93a2; text-transform:uppercase; letter-spacing:.6px; }
         .seclbl .sub2 { font-weight:500; text-transform:none; letter-spacing:0; color:#aeb4bd; margin-left:6px; }
         .row { display:flex; gap:6px; }
-        input.f { width:100%; padding:9px 11px; border:1px solid #dfe3e8; border-radius:9px; font-size:13px; }
+        input.f { width:100%; padding:9px 11px; border:1px solid #dfe3e8; border-radius:9px; font-size:13px; background:#fff; color:#1f2733; }
+        input.f::placeholder { color:#9aa3ad; }
         input.f:focus { outline:none; border-color:#2563eb; }
         .row input.f { flex:1; }
         .colist { max-height:148px; overflow-y:auto; border:1px solid #eef0f3; border-radius:9px; }

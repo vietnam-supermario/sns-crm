@@ -7,16 +7,19 @@ and later be linked across channels by PATCHing phone / zalo_name onto the same 
 """
 
 import re
+import unicodedata
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, func, or_, select
+from pydantic import BaseModel
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.infra.database import get_db
 from app.infra.models import ActivityModel, CompanyModel, ContactModel
+from app.services.name_address import is_openai_configured, resolve_address_forms
 from app.schemas.contact_schema import (
     ContactBulkDeleteRequest,
     ContactCreateRequest,
@@ -31,6 +34,33 @@ from app.schemas.contact_schema import (
 _CRM_FIELDS = ("zalo_name", "name", "company", "company_id", "position", "email", "linkedin", "note")
 
 router = APIRouter(prefix="/contacts", tags=["Contacts"])
+
+
+def _fold(s: Optional[str]) -> str:
+    """検索照合用の正規化：小文字化＋発音記号（ベトナム語のアクセント・đ）を除去。
+
+    これで "Siêu" と "Sieu"、"Nguyễn" と "Nguyen" が一致する。アルファベット表記
+    （LinkedIn 由来の name）でもベトナム語表記（Zalo 由来の zalo_name）でも、どちらの
+    綴りで検索しても見つかるようにするための土台。フロント(view.html)の fold() と同義。
+    """
+    if not s:
+        return ""
+    s = s.lower().replace("đ", "d")
+    return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
+
+
+def _fold_digits(s: Optional[str]) -> str:
+    """電話照合用の正規化：数字以外を除き、ベトナムの国番号 84 / 国内 0 の先頭差を吸収する。
+
+    "+84909456138" も "0909456138" も "909456138" に揃うので、国際表記でも国内表記でも
+    部分一致でヒットする。
+    """
+    d = re.sub(r"\D", "", s or "")
+    if d.startswith("84"):
+        d = d[2:]
+    elif d.startswith("0"):
+        d = d[1:]
+    return d
 
 
 def _canonical_linkedin_url(url: str) -> str:
@@ -263,38 +293,29 @@ async def list_contacts(
     if source:
         stmt = stmt.where(ContactModel.source == source)
 
-    if name and name.strip():
-        # Every token must hit name OR zalo_name → precise, order-independent
-        # ("Hieu Le" matches "Le Van Hieu"), without common-token false matches.
-        for tok in name.split():
-            like = f"%{tok}%"
-            stmt = stmt.where(ContactModel.name.ilike(like) | ContactModel.zalo_name.ilike(like))
-
-    if q and q.strip():
-        tokens = q.split()
-        patterns, seen = [], set()
-        for p in [" ".join(tokens)] + tokens:
-            key = p.lower()
-            if p and key not in seen:
-                seen.add(key)
-                patterns.append(p)
-        conds = []
-        for p in patterns:
-            like = f"%{p}%"
-            conds.append(
-                ContactModel.name.ilike(like)
-                | ContactModel.company.ilike(like)
-                | ContactModel.phone.ilike(like)
-                | ContactModel.zalo_name.ilike(like)
-                | ContactModel.headline.ilike(like)
-                | ContactModel.current_company.ilike(like)
-            )
-        if conds:
-            stmt = stmt.where(or_(*conds))
-
+    # name / q の文字列照合は発音記号を無視して Python 側で行う（SQL の ilike だと
+    # "Siêu" と "Sieu" が一致しないため）。company_id / source の絞り込みは SQL のまま。
     rows = (await db.execute(stmt)).all()
+
+    name_tokens = [_fold(t) for t in name.split()] if name and name.strip() else []
+    q_norm = _fold(q) if q and q.strip() else ""
+    q_digits = _fold_digits(q) if q and q.strip() else ""
+
     items = []
     for c, count, company_name in rows:
+        if name_tokens:
+            # 全トークンが name か zalo_name のどちらかに含まれること（順不同・精密照合）。
+            hay = f"{_fold(c.name)} {_fold(c.zalo_name)}"
+            if not all(tok in hay for tok in name_tokens):
+                continue
+        if q_norm:
+            text_hit = any(
+                q_norm in _fold(v)
+                for v in (c.name, c.company, c.zalo_name, c.headline, c.current_company, c.email)
+            )
+            phone_hit = bool(q_digits) and q_digits in _fold_digits(c.phone)
+            if not (text_hit or phone_hit):
+                continue
         item = ContactListItem.model_validate(c)
         item.activity_count = count
         item.company_name = company_name
@@ -334,3 +355,28 @@ async def get_contact(contact_id: int, db: AsyncSession = Depends(get_db)):
     resp = ContactDetailResponse.model_validate(contact)
     resp.company_name = await _company_name(db, contact.company_id)
     return resp
+
+
+class AddressFormsRequest(BaseModel):
+    names: list[str]
+
+
+@router.post("/address-forms")
+async def address_forms(payload: AddressFormsRequest):
+    """名前配列 → [{given_name, xung_ho}]（同順）。メール一覧エクスポートの差し込み用。
+
+    AI で「呼びかけ用ファーストネーム」と「Anh/Chị（性別由来の呼称）」を判定する。
+    OPENAI_API_KEY 未設定なら 503、呼び出し失敗なら 502 を返す（フロントでフォールバック）。
+    """
+    if not is_openai_configured():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="OPENAI_API_KEY が未設定です（.env に実キーを設定してください）",
+        )
+    try:
+        forms = await resolve_address_forms(payload.names)
+    except Exception as e:  # noqa: BLE001 — OpenAI 呼び出し系の失敗をまとめて 502 に
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, detail=f"AI 判定に失敗しました: {e}"
+        )
+    return {"forms": forms}

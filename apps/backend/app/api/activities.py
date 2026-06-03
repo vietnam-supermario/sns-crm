@@ -45,6 +45,8 @@ async def create_activity(
         replied_to_activity_id=payload.replied_to_activity_id,
         response_seconds=response_seconds,
         source=payload.source,
+        # チャネルは拡張が明示。未指定でも zalo_name があれば zalo と分かる。
+        channel=payload.channel or ("zalo" if payload.zalo_name else None),
     )
     db.add(activity)
     await db.commit()

@@ -143,6 +143,10 @@ class ActivityModel(Base):
     )
     response_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="confirmed")
+    # 送信元チャネル（"linkedin" | "zalo"）。レポートで LinkedIn メッセージ数と
+    # Zalo 送信数を分けて集計するためのキー。旧データは null（集計時に template.channel /
+    # zalo_name から推定する）。
+    channel: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     client_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

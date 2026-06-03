@@ -70,14 +70,45 @@ async function refreshContacts() {
   } catch (e) { console.warn("[SNS CRM] refreshContacts:", e.message); }
 }
 
-// 名前ピンポイント検索（name/zalo_name に全トークン一致）。共通語だけ一致する
-// 無関係な人を候補に出さないよう、admin の広い q ではなく name パラメータを使う。
-async function searchContactsByName(q) {
+// 表示名の正規化：NBSP( ) 等を通常スペースに、連続スペースを 1 つに。
+// Zalo の名前は語間に NBSP が入ることがあり、これを揃えないと検索語がズレる。
+function normalizeName(s) {
+  return (s || "").replace(/[\s ]+/g, " ").trim();
+}
+
+// 1 回分の name 検索。BE 側で発音記号は無視されるので、ベトナム語表記でも
+// 英語(アルファベット)表記でも、同じ綴りに揃えてヒットする。
+async function _fetchByName(q) {
   try {
     const res = await fetch(`${API_BASE}/contacts?name=${encodeURIComponent(q)}`);
     if (!res.ok) return [];
     return await res.json();
   } catch (e) { return []; }
+}
+
+// 名前検索（Zalo名・英語名の両方でヒットさせる）。
+//   1) まずフル文字列で検索（全トークン AND の精密一致）。
+//   2) ヒット 0 のときだけ、各トークン単位で検索して結果を統合（部分一致のフォールバック）。
+//      → Zalo 側にしか無い中間名（例: "Thị"）があっても、共有する語（姓・英語名など）で拾える。
+// name/zalo_name の両カラムを BE が走査するので、ベトナム語名でも英語名でもどちらでも当たる。
+async function searchContactsByName(q) {
+  const term = normalizeName(q);
+  if (!term) return [];
+
+  const full = await _fetchByName(term);
+  if (full.length) return full;
+
+  // フォールバック：2 文字以上のトークンごとに検索し、id で重複排除して頻度順に並べる。
+  const tokens = term.split(" ").filter((t) => t.length >= 2);
+  if (tokens.length <= 1) return full;   // 単語ならフルと同じなので追加検索しない
+  const byId = new Map();                // id -> { contact, hits }
+  const lists = await Promise.all(tokens.map((t) => _fetchByName(t)));
+  lists.forEach((list) => list.forEach((c) => {
+    const e = byId.get(c.id);
+    if (e) e.hits += 1; else byId.set(c.id, { contact: c, hits: 1 });
+  }));
+  // 一致トークン数が多い順 = 関連が強い順に。
+  return [...byId.values()].sort((a, b) => b.hits - a.hits).map((e) => e.contact);
 }
 
 async function linkContact(id) {
@@ -121,7 +152,8 @@ function fillTemplate(body) {
 // 活動記録（メタデータのみ・本文なし）
 // =====================================================================
 async function recordActivity(payload) {
-  const body = { client_key: uuid(), occurred_at: new Date().toISOString(), ...payload };
+  // この content script は Zalo 専用なので channel=zalo を常に付与（レポート集計用）。
+  const body = { client_key: uuid(), occurred_at: new Date().toISOString(), channel: "zalo", ...payload };
   if (postedKeys.has(body.client_key)) return null;
   postedKeys.add(body.client_key);
   try {
@@ -217,12 +249,19 @@ function onTick() {
 // =====================================================================
 // テンプレート（BE 管理・チーム共通）
 // =====================================================================
+let _tplSig = "";   // 直近に描画したテンプレ一覧の署名。変化時のみ再描画してちらつきを防ぐ。
+
 async function loadTemplates() {
   try {
     // Zalo 面では Zalo チャネルのテンプレだけを出す（A/B を linkedin と分離）。
     const res = await fetch(`${API_BASE}/templates?channel=zalo`);
-    templates = res.ok ? await res.json() : [];
-  } catch (e) { templates = []; console.warn("[SNS CRM] loadTemplates:", e.message); }
+    if (!res.ok) return;                       // 一時的な失敗時は既存テンプレを保持（消さない）
+    templates = await res.json();
+  } catch (e) { console.warn("[SNS CRM] loadTemplates:", e.message); return; }
+  // admin で本文/名前/variant を編集したら署名が変わる → 再描画して最新内容に差し替え。
+  const sig = JSON.stringify(templates.map((t) => [t.id, t.name, t.body, t.variant]));
+  if (sig === _tplSig) return;
+  _tplSig = sig;
   renderTemplates();
 }
 
@@ -307,10 +346,10 @@ async function insertTemplate(t, btn) {
 function injectStyles() {
   if (document.getElementById("zcrm-style")) return;
   const css = `
-  #zcrm-card{position:fixed!important;top:72px!important;right:16px!important;width:320px!important;background:#fff!important;
+  #zcrm-card{position:fixed!important;top:140px!important;right:16px!important;width:320px!important;background:#fff!important;
     border:1px solid #e5e7eb!important;border-radius:12px!important;box-shadow:0 8px 30px rgba(0,0,0,.18)!important;
     z-index:2147483646!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif!important;
-    font-size:13px!important;color:#1f2733!important;overflow:hidden!important;}
+    font-size:13px!important;color:#1f2733!important;overflow:hidden!important;color-scheme:light!important;}
   #zcrm-card *{box-sizing:border-box!important;}
   .zcrm-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;}
   .zcrm-head b{font-size:13px;flex:1;}
@@ -323,7 +362,8 @@ function injectStyles() {
   .zcrm-on{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;}
   .zcrm-off{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;}
   .zcrm-var{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;}
-  .zcrm-input{width:100%;padding:8px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;}
+  .zcrm-input{width:100%;padding:8px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;background:#fff;color:#1f2733;}
+  .zcrm-input::placeholder{color:#9aa3ad;}
   .zcrm-btn{width:100%;padding:8px;border:none;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer;font-size:13px;margin-top:6px;}
   .zcrm-btn:disabled{opacity:.5;cursor:default;}
   .zcrm-btn.sec{background:#fff;color:#374151;border:1px solid #d1d5db;}
@@ -354,7 +394,7 @@ function injectStyles() {
   .zcrm-tpl-row button{padding:5px 8px;border-radius:5px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:11px;}
   .zcrm-tpl-row button.ins{background:#2563eb;border-color:#2563eb;color:#fff;}
   .zcrm-tpl-row button.copy{background:#eef2ff;border-color:#c7d2fe;color:#3730a3;}
-  .zcrm-mini{position:fixed!important;top:72px!important;right:16px!important;width:44px!important;height:44px!important;border-radius:50%!important;
+  .zcrm-mini{position:fixed!important;top:140px!important;right:16px!important;width:44px!important;height:44px!important;border-radius:50%!important;
     background:linear-gradient(135deg,#2563eb,#4f46e5)!important;color:#fff!important;border:none!important;cursor:pointer!important;
     z-index:2147483646!important;box-shadow:0 6px 20px rgba(0,0,0,.25)!important;font-size:13px!important;display:none!important;}
   .zcrm-foot{font-size:10px;color:#9ca3af;margin-top:8px;text-align:center;}
@@ -537,6 +577,7 @@ async function start() {
 
   setInterval(onTick, 800);
   setInterval(refreshContacts, 10000);
+  setInterval(loadTemplates, 10000);   // admin でのテンプレ更新を ~10 秒で取り込む（変化時のみ再描画）
   onTick();
   console.log("[SNS CRM] カード起動（本文を読まない版・活動メタデータのみ）");
 }

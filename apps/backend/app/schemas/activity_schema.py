@@ -54,6 +54,7 @@ class ActivityCreateRequest(BaseModel):
     replied_to_activity_id: Optional[int] = None
     response_seconds: Optional[int] = None
     source: str = "confirmed"  # confirmed | inferred | manual
+    channel: Optional[str] = None  # "linkedin" | "zalo"（拡張が送信元を明示）
 
 
 class ActivityCreateResponse(BaseModel):
@@ -88,3 +89,36 @@ class TemplateStat(BaseModel):
     replied: int = 0
     reply_rate: float = 0.0  # replied / sent
     avg_response_seconds: Optional[float] = None  # 信頼できる reply の平均反応時間
+
+
+# =====================================================================
+# Activity Report （チーム活動サマリ：登録/接続/送信/返信）
+# =====================================================================
+
+
+class ActivityReport(BaseModel):
+    """期間内の活動サマリ。各 *_total は全期間、それ以外は from/to 範囲内。"""
+
+    contacts_registered: int = 0     # コンタクト登録数（contacts.created_at）
+    linkedin_connects: int = 0       # LinkedIn 接続済み数（connection_status=connected）
+    linkedin_messages: int = 0       # LinkedIn メッセージ送信数（sent / channel=linkedin）
+    zalo_messages: int = 0           # Zalo 送信数（sent / channel=zalo）
+    linkedin_replies: int = 0        # LinkedIn 返信数
+    zalo_replies: int = 0            # Zalo 返信数
+    contacts_total: int = 0          # 全期間のコンタクト総数（参考）
+
+
+class ActivityLogItem(BaseModel):
+    """レポートのドリルダウン（詳細）1 行。本文は持たない。"""
+
+    id: int
+    kind: str                        # "contact" | "sent" | "reply"
+    channel: Optional[str] = None    # linkedin | zalo（contact は source 由来）
+    contact_id: Optional[int] = None
+    name: Optional[str] = None       # 表示名（name / zalo_name）
+    company: Optional[str] = None
+    template_name: Optional[str] = None
+    source: Optional[str] = None     # confirmed | inferred | manual（activity のみ）
+    connection_status: Optional[str] = None  # contact 行のみ
+    response_seconds: Optional[int] = None    # reply 行のみ
+    occurred_at: datetime

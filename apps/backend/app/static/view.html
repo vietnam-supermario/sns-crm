@@ -22,6 +22,34 @@
     .btn.primary:hover { background:#1d4ed8; }
     .btn.danger { background:#dc2626; color:#fff; border-color:#dc2626; }
     .btn.danger:hover { background:#b91c1c; }
+    .copy-btn { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0;
+      margin-left:6px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer;
+      font-size:12px; line-height:1; color:var(--muted); vertical-align:middle; }
+    .copy-btn:hover { background:var(--hover); color:var(--accent); border-color:var(--accent); }
+    .copy-btn.copied { background:#e6f7ec; color:#0a7d33; border-color:#0a7d33; }
+    .email-tools { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); }
+    .email-tools .lbl { font-weight:700; font-size:12px; color:var(--muted); }
+    .email-tools .spacer { flex:1; }
+    .email-tools .email-dl-msg { font-size:12px; color:var(--muted); }
+    /* アクティビティレポート */
+    .report-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:14px 16px; border-bottom:1px solid var(--line); }
+    .report-tools .lbl { font-weight:700; font-size:12px; color:var(--muted); }
+    .report-tools .spacer { flex:1; }
+    .report-tools .rsep, .report-tools .rdash { color:var(--muted); }
+    .report-tools .report-msg { font-size:12px; color:var(--muted); }
+    .btn.rprange.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .rdate, .rsel { padding:7px 9px; border:1px solid var(--line); border-radius:8px; font-size:13px; background:#fff; color:var(--text); }
+    .report-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; padding:16px; }
+    .rcard { border:1px solid var(--line); border-radius:10px; padding:14px 16px; background:#fafbfc; }
+    .rcard .rnum { font-size:26px; font-weight:800; line-height:1.1; }
+    .rcard .rlbl { font-size:12px; color:var(--muted); margin-top:4px; }
+    .rcard.li { background:#f0f6ff; border-color:#cfe0ff; }
+    .rcard.za { background:#eefaf1; border-color:#c7ecd3; }
+    .report-detail-head { display:flex; align-items:center; gap:8px; padding:14px 16px; border-bottom:1px solid var(--line); }
+    .report-detail-head .spacer { flex:1; }
+    .kind-pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:600; }
+    .kind-contact { background:#eef2ff; color:#3730a3; } .kind-sent { background:var(--sent); color:#1e40af; }
+    .kind-reply { background:#e6f7ec; color:#0a7d33; }
     .bulk-bar { display:flex; align-items:center; gap:12px; padding:12px 14px;
       background:#fff7f7; border-bottom:1px solid var(--line); }
     .bulk-bar .sel-n { font-weight:600; }
@@ -130,13 +158,14 @@
     <h1>CRM Platform <span class="sub">— LinkedIn + Zalo</span></h1>
     <span class="count" id="count"></span>
     <span class="spacer"></span>
-    <input class="search" id="search" placeholder="名前・会社・電話・肩書きで検索…" />
+    <input class="search" id="search" placeholder="名前・会社・電話・メール・肩書き（発音記号なしでも可）…" />
     <button class="btn" id="refresh">↻ 更新</button>
   </header>
 
   <nav class="tabs">
     <button class="tab active" data-tab="company">会社マスター</button>
     <button class="tab" data-tab="candidates">候補者</button>
+    <button class="tab" data-tab="report">アクティビティレポート</button>
     <button class="tab" data-tab="ab-zalo">A/B テスト — Zalo</button>
     <button class="tab" data-tab="ab-li">A/B テスト — LinkedIn</button>
   </nav>
@@ -208,6 +237,13 @@
   <div class="wrap tabpane" id="pane-candidates" style="display:none;">
     <!-- 連絡先（候補者） -->
     <div class="card">
+      <div class="email-tools">
+        <span class="lbl">メール一覧（バルクコピー用）</span>
+        <span class="email-dl-msg" id="email-dl-msg"></span>
+        <span class="spacer"></span>
+        <button class="btn" id="email-copy-btn" title="TSVをクリップボードへ（スプレッドシートにそのまま貼り付け可）">⧉ コピー</button>
+        <button class="btn primary" id="email-dl-btn" title="TSVファイルをダウンロード">⬇ メール一覧をDL</button>
+      </div>
       <div class="bulk-bar" id="bulk-bar" style="display:none;">
         <span class="sel-n" id="sel-count">0 件選択中</span>
         <button class="btn danger" id="del-btn">選択した候補者を削除</button>
@@ -223,6 +259,52 @@
         <tbody id="rows"></tbody>
       </table>
       <div class="empty" id="empty" style="display:none;">候補者がいません</div>
+    </div>
+  </div>
+
+  <!-- アクティビティレポートタブ -->
+  <div class="wrap tabpane" id="pane-report" style="display:none;">
+    <div class="card">
+      <div class="report-tools">
+        <span class="lbl">期間</span>
+        <button class="btn rprange active" data-range="all">全期間</button>
+        <button class="btn rprange" data-range="today">今日</button>
+        <button class="btn rprange" data-range="7d">直近7日</button>
+        <button class="btn rprange" data-range="30d">直近30日</button>
+        <span class="rsep">|</span>
+        <input type="date" id="rp-from" class="rdate" title="開始日" />
+        <span class="rdash">〜</span>
+        <input type="date" id="rp-to" class="rdate" title="終了日" />
+        <button class="btn" id="rp-apply">適用</button>
+        <span class="spacer"></span>
+        <span class="report-msg" id="report-msg"></span>
+      </div>
+      <div class="report-cards" id="report-cards"></div>
+    </div>
+
+    <div class="card">
+      <div class="report-detail-head">
+        <span class="section-title" style="padding:0;">詳細 — 活動ログ（本文なし）</span>
+        <span class="spacer"></span>
+        <select id="rp-kind" class="rsel" title="種別で絞り込み">
+          <option value="">すべての種別</option>
+          <option value="contact">登録のみ</option>
+          <option value="sent">送信のみ</option>
+          <option value="reply">返信のみ</option>
+        </select>
+        <select id="rp-channel" class="rsel" title="チャネルで絞り込み">
+          <option value="">全チャネル</option>
+          <option value="linkedin">LinkedIn</option>
+          <option value="zalo">Zalo</option>
+        </select>
+      </div>
+      <table>
+        <thead>
+          <tr><th>日時</th><th>種別</th><th>チャネル</th><th>相手</th><th>会社</th><th>テンプレ/状態</th></tr>
+        </thead>
+        <tbody id="report-rows"></tbody>
+      </table>
+      <div class="empty" id="report-empty" style="display:none;">該当する活動がありません</div>
     </div>
   </div>
 
@@ -284,6 +366,42 @@
     let contacts = [];
     let templatesById = {};
     const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    // 検索用の正規化：小文字化＋ベトナム語の発音記号を除去（Siêu↔Sieu, Đ↔d）。
+    // これでアルファベット表記（LinkedIn由来 name）でもベトナム語表記（Zalo由来 zalo_name）でも
+    // どちらの綴りで検索しても一致する。
+    const fold = (s) => (s ?? "").toString().toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")    // アクセント記号（結合文字）を削除
+      .replace(/đ/g, "d");                            // đ(U+0111) は NFD で分解されないので個別に
+    // 電話照合用：数字以外を除き、ベトナムの国番号84/国内0の先頭差を吸収（+84909…も0909…も909…に揃う）。
+    const foldPhone = (s) => {
+      let d = (s ?? "").toString().replace(/\D/g, "");
+      if (d.startsWith("84")) d = d.slice(2);
+      else if (d.startsWith("0")) d = d.slice(1);
+      return d;
+    };
+    // クリップボードへコピー（HTTPS でなくても execCommand でフォールバック）。
+    async function copyText(text) {
+      if (!text) return false;
+      try { await navigator.clipboard.writeText(text); return true; }
+      catch (e) {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        let ok = false; try { ok = document.execCommand("copy"); } catch (_) {}
+        ta.remove(); return ok;
+      }
+    }
+    // コピーボタン押下時の共通処理：クリップボードへ入れて一瞬チェックマーク表示。
+    async function onCopyClick(btn) {
+      const ok = await copyText(btn.dataset.copy || "");
+      const label = btn.textContent;
+      btn.textContent = ok ? "✓" : "✕";
+      btn.classList.toggle("copied", ok);
+      setTimeout(() => { btn.textContent = label; btn.classList.remove("copied"); }, 1100);
+    }
+    // 値があるときだけコピーボタンの HTML を返す（無ければ空文字）。icon 省略時は汎用アイコン。
+    const copyBtn = (val, title, icon = "⧉") =>
+      val ? `<button type="button" class="copy-btn" data-copy="${esc(val)}" title="${esc(title)}をコピー：${esc(val)}">${icon}</button>` : "";
     const fmt = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? t : d.toLocaleString(); };
     const fmtDate = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? t : d.toLocaleDateString(); };
     // 登録日時（年月日＋時分）。会社マスター・候補者の作成時刻表示に使う。
@@ -601,10 +719,193 @@
 
     async function loadAll() { await Promise.all([loadStats(), loadCompanies(), loadContacts()]); }
 
+    // ---------- アクティビティレポート ----------
+    // 期間（from/to）は YYYY-MM-DD。to は終日を含めるため 23:59:59 を付けて送る。
+    let reportRange = { from: null, to: null };
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    function rangeFor(mode) {
+      const now = new Date();
+      if (mode === "today") return { from: ymd(now), to: ymd(now) };
+      if (mode === "7d")  { const f = new Date(now); f.setDate(f.getDate()-6);  return { from: ymd(f), to: ymd(now) }; }
+      if (mode === "30d") { const f = new Date(now); f.setDate(f.getDate()-29); return { from: ymd(f), to: ymd(now) }; }
+      return { from: null, to: null };  // all
+    }
+    function reportRangeParams(p) {
+      if (reportRange.from) p.set("from", `${reportRange.from}T00:00:00`);
+      if (reportRange.to)   p.set("to",   `${reportRange.to}T23:59:59`);
+    }
+    const setReportMsg = (t) => { const e = document.getElementById("report-msg"); if (e) e.textContent = t; };
+
+    async function loadReport() {
+      setReportMsg("読み込み中…");
+      try {
+        const pr = new URLSearchParams(); reportRangeParams(pr);
+        const rep = await (await fetch(`${API}/stats/activity-report?${pr}`)).json();
+        renderReportCards(rep);
+        await loadReportDetail();
+        setReportMsg("");
+      } catch (e) { setReportMsg("取得に失敗しました: " + e.message); }
+    }
+
+    function renderReportCards(r) {
+      const cards = [
+        { n: r.contacts_registered, l: "コンタクト登録数" },
+        { n: r.linkedin_connects,   l: "LinkedIn 接続数",       cls: "li" },
+        { n: r.linkedin_messages,   l: "LinkedIn メッセージ数", cls: "li" },
+        { n: r.zalo_messages,       l: "Zalo 送信数",           cls: "za" },
+        { n: r.linkedin_replies,    l: "LinkedIn 返信数",       cls: "li" },
+        { n: r.zalo_replies,        l: "Zalo 返信数",           cls: "za" },
+      ];
+      document.getElementById("report-cards").innerHTML = cards.map(c =>
+        `<div class="rcard ${c.cls||""}"><div class="rnum">${c.n ?? 0}</div><div class="rlbl">${c.l}</div></div>`
+      ).join("");
+    }
+
+    async function loadReportDetail() {
+      const p = new URLSearchParams(); reportRangeParams(p);
+      const kind = document.getElementById("rp-kind").value;
+      const channel = document.getElementById("rp-channel").value;
+      if (kind) p.set("kind", kind);
+      if (channel) p.set("channel", channel);
+      p.set("limit", "500");
+      const rows = await (await fetch(`${API}/stats/activity-log?${p}`)).json();
+      const KIND = { contact: ["登録","kind-contact"], sent: ["送信","kind-sent"], reply: ["返信","kind-reply"] };
+      const tb = document.getElementById("report-rows");
+      document.getElementById("report-empty").style.display = rows.length ? "none" : "block";
+      tb.innerHTML = rows.map(r => {
+        const [klbl, kcls] = KIND[r.kind] || [r.kind, ""];
+        const ch = r.channel ? sourcePill(r.channel) : "";
+        // テンプレ/状態列：送信→テンプレ名、返信→反応時間、登録→接続状態。
+        let extra = "";
+        if (r.kind === "sent") extra = esc(r.template_name || "");
+        else if (r.kind === "reply") extra = r.response_seconds != null ? fmtDur(r.response_seconds) : "";
+        else if (r.kind === "contact" && r.connection_status && r.connection_status !== "unknown")
+          extra = `<span class="pill cs-${esc(r.connection_status)}">${esc(r.connection_status)}</span>`;
+        return `<tr>
+          <td class="sub" style="white-space:nowrap;">${fmtDateTime(r.occurred_at)}</td>
+          <td><span class="kind-pill ${kcls}">${klbl}</span></td>
+          <td>${ch || '<span class="sub">-</span>'}</td>
+          <td>${r.contact_id ? `<a class="li" data-cid="${r.contact_id}">${esc(r.name || "(名前なし)")}</a>` : esc(r.name || "(名前なし)")}</td>
+          <td class="trunc">${esc(r.company || "")}</td>
+          <td>${extra || '<span class="sub">-</span>'}</td>
+        </tr>`;
+      }).join("");
+      // 相手名クリックで候補者の詳細ドロワーを開く（既存 openDrawer を再利用）。
+      tb.querySelectorAll("a[data-cid]").forEach(a =>
+        a.addEventListener("click", () => openDrawer(Number(a.dataset.cid))));
+    }
+
+    // 検索ボックスでの絞り込み後リスト（発音記号を無視＝fold、電話は表記ゆれを吸収）。
+    // render() と メール一覧エクスポートで共有する。
+    function filteredContacts() {
+      const q = fold(document.getElementById("search").value.trim());
+      const qPhone = foldPhone(document.getElementById("search").value.trim());
+      return contacts.filter(c => {
+        if (!q) return true;
+        const hit = [c.name,c.company,c.company_name,c.position,c.headline,c.current_company,c.email,c.zalo_name]
+          .some(v => fold(v).includes(q));
+        const phoneHit = qPhone && foldPhone(c.phone).includes(qPhone);
+        return hit || phoneHit;
+      });
+    }
+
+    // ---------- メール一覧エクスポート（バルクコピー用） ----------
+    // 出力は TSV（タブ区切り）。ヘッダは差し込みツールの変数名をそのまま列見出しにする。
+    //   #  {{name}}  {{xung_ho}}  {{email}}  {{company}}
+    // - {{name}}    : 呼びかけ用ファーストネーム（AI抽出。"Hieu Le"/"Lê Văn Hiếu" → "Hieu"/"Hiếu"）
+    // - {{xung_ho}} : 性別由来の呼称を AI 判定（Anh=男性 / Chị=女性 / 不明は "Anh / Chị"）
+    // 選択(チェック)があればその行のみ、無ければ検索絞り込み後の全行。メール未登録の行は除外。
+    const XUNG_HO_DEFAULT = "Anh / Chị";
+
+    // エクスポート対象（メール有り）を返す。total=対象全体, withEmail=実際に出力する行。
+    function emailExportTargets() {
+      const sel = new Set(selectedIds());
+      let list = filteredContacts();
+      if (sel.size) list = list.filter(c => sel.has(c.id));
+      return { total: list.length, withEmail: list.filter(c => (c.email || "").trim()) };
+    }
+
+    // AI で各行の {given_name, xung_ho} を解決。未設定(503)や失敗時はフルネーム＋既定呼称で代替。
+    async function resolveAddressForms(rows) {
+      const names = rows.map(c => (c.name || c.zalo_name || "").trim());
+      try {
+        const res = await fetch(`${API}/contacts/address-forms`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ names }),
+        });
+        if (!res.ok) throw new Error(res.status === 503 ? "AI未設定" : `HTTP ${res.status}`);
+        const data = await res.json();
+        const forms = Array.isArray(data.forms) ? data.forms : [];
+        return { forms: rows.map((c, i) => ({
+          given_name: (forms[i]?.given_name || names[i] || "").trim(),
+          xung_ho: forms[i]?.xung_ho || XUNG_HO_DEFAULT,
+        })), aiFailed: false };
+      } catch (e) {
+        // フォールバック：AI 無しでもエクスポートは出せるようにする。
+        return { forms: rows.map((c, i) => ({ given_name: names[i], xung_ho: XUNG_HO_DEFAULT })),
+                 aiFailed: true, reason: e.message };
+      }
+    }
+
+    const cleanCell = (v) => (v ?? "").toString().replace(/[\t\r\n]+/g, " ").trim();
+    function emailTSV(rows, forms) {
+      const header = ["#", "{{name}}", "{{xung_ho}}", "{{email}}", "{{company}}"].join("\t");
+      const lines = rows.map((c, i) => [
+        i + 1,
+        cleanCell(forms[i].given_name),
+        cleanCell(forms[i].xung_ho),
+        cleanCell(c.email),
+        cleanCell(c.company_name || c.company),
+      ].join("\t"));
+      return [header, ...lines].join("\n");
+    }
+
+    function emailDlMsg(text) {
+      const el = document.getElementById("email-dl-msg");
+      if (el) el.textContent = text;
+    }
+    // AI 呼び出し中はボタンを無効化して二重実行を防ぐ。
+    function setEmailBtnsBusy(busy) {
+      ["email-dl-btn", "email-copy-btn"].forEach(id => {
+        const b = document.getElementById(id); if (b) b.disabled = busy;
+      });
+    }
+    // 共通：対象を集め AI 判定して TSV を作る。null を返したら出力対象なし。
+    async function prepareEmailTSV() {
+      const { total, withEmail } = emailExportTargets();
+      if (!withEmail.length) { emailDlMsg(`メール登録のある候補者がいません（対象 ${total} 件）`); return null; }
+      setEmailBtnsBusy(true);
+      emailDlMsg(`AIで呼称・ファーストネームを判定中…（${withEmail.length} 件）`);
+      try {
+        const { forms, aiFailed, reason } = await resolveAddressForms(withEmail);
+        const tsv = emailTSV(withEmail, forms);
+        const skipNote = total > withEmail.length ? `／メール無し ${total - withEmail.length} 件除外` : "";
+        const aiNote = aiFailed ? `（AI判定不可：${reason} → 呼称は既定値）` : "";
+        return { tsv, count: withEmail.length, skipNote, aiNote };
+      } finally { setEmailBtnsBusy(false); }
+    }
+
+    async function downloadEmailTSV() {
+      const r = await prepareEmailTSV();
+      if (!r) return;
+      const blob = new Blob(["﻿" + r.tsv], { type: "text/tab-separated-values;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `candidate-emails-${r.count}.tsv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      emailDlMsg(`${r.count} 件をダウンロードしました${r.skipNote}${r.aiNote}`);
+    }
+    async function copyEmailTSV() {
+      const r = await prepareEmailTSV();
+      if (!r) return;
+      const ok = await copyText(r.tsv);
+      emailDlMsg(ok ? `${r.count} 件をコピーしました（そのまま貼り付け可）${r.skipNote}${r.aiNote}`
+                    : "コピーに失敗しました");
+    }
+
     function render() {
-      const q = document.getElementById("search").value.trim().toLowerCase();
-      const list = contacts.filter(c => !q || [c.name,c.company,c.company_name,c.position,c.headline,c.current_company,c.phone,c.email,c.zalo_name]
-        .some(v => (v||"").toLowerCase().includes(q)));
+      const list = filteredContacts();
       document.getElementById("count").textContent = `${list.length} 件`;
       const rows = document.getElementById("rows");
       document.getElementById("empty").style.display = list.length ? "none" : "block";
@@ -616,13 +917,17 @@
           <td class="trunc">${esc(c.position || c.headline || "")}</td>
           <td>${connPill(c)}</td>
           <td>${sourcePill(c.source)}</td>
-          <td class="mono">${esc(c.phone || "")}</td>
+          <td class="mono">${esc(c.phone || "")}${copyBtn(c.phone, "電話番号", "☎")}${copyBtn(c.email, "メール", "✉")}</td>
           <td><span class="badge">${c.activity_count ?? 0}</span></td>
           <td class="sub">${fmtDateTime(c.created_at)}</td>
         </tr>`).join("");
       rows.querySelectorAll("tr").forEach(tr => tr.addEventListener("click", (e) => {
-        if (e.target.closest(".cb")) return;   // チェックボックス操作では詳細を開かない
+        if (e.target.closest(".cb")) return;        // チェックボックス操作では詳細を開かない
+        if (e.target.closest(".copy-btn")) return;  // コピーボタンでは詳細を開かない
         openDrawer(Number(tr.dataset.id));
+      }));
+      rows.querySelectorAll(".copy-btn").forEach(b => b.addEventListener("click", (e) => {
+        e.stopPropagation(); onCopyClick(b);
       }));
       rows.querySelectorAll(".row-cb").forEach(cb => cb.addEventListener("change", updateSelBar));
       updateSelBar();
@@ -662,11 +967,13 @@
         <span class="k">場所</span><span>${esc(c.location || "-")}</span>
         <span class="k">大学</span><span>${esc(c.education || "-")}</span>
         <span class="k">接続</span><span>${connPill(c)}</span>
-        <span class="k">電話</span><span class="mono">${esc(c.phone || "-")}</span>
-        <span class="k">メール</span><span>${esc(c.email || "-")}</span>
+        <span class="k">電話</span><span class="mono">${esc(c.phone || "-")}${copyBtn(c.phone, "電話番号")}</span>
+        <span class="k">メール</span><span>${esc(c.email || "-")}${copyBtn(c.email, "メール")}</span>
         <span class="k">LinkedIn</span><span>${liUrl ? `<a class="li" href="${esc(liUrl)}" target="_blank">プロフィール ↗</a>` : "-"}</span>
         <span class="k">Zalo名</span><span>${esc(c.zalo_name || "（未紐付け）")}</span>
         <span class="k">メモ</span><span>${esc(c.note || "-")}</span>`;
+      document.getElementById("d-meta").querySelectorAll(".copy-btn")
+        .forEach(b => b.addEventListener("click", () => onCopyClick(b)));
       const acts = c.activities || [];
       document.getElementById("d-body").innerHTML = acts.length ? `
         <table class="msgs">
@@ -695,6 +1002,7 @@
     const TABS = {
       company:    { pane: "pane-company" },
       candidates: { pane: "pane-candidates" },
+      report:     { pane: "pane-report" },
       "ab-zalo":  { pane: "pane-ab", channel: "zalo" },
       "ab-li":    { pane: "pane-ab", channel: "linkedin" },
     };
@@ -705,6 +1013,7 @@
       panes.forEach(id => document.getElementById(id).style.display = id === t.pane ? "" : "none");
       if (t.channel && t.channel !== abChannel) { abChannel = t.channel; resetTplForm(); }
       if (t.channel) loadStats();   // チャネル別の成績・テンプレを取得
+      if (name === "report") loadReport();
     }
     document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
     document.getElementById("add-company-btn").addEventListener("click", () => {
@@ -715,12 +1024,42 @@
     });
 
     document.getElementById("refresh").addEventListener("click", loadAll);
-    document.getElementById("search").addEventListener("input", render);
+    document.getElementById("search").addEventListener("input", () => {
+      render();
+      // 検索語があるのに会社マスタータブを見ていると結果（候補者）が見えないので候補者タブへ自動切替。
+      if (document.getElementById("search").value.trim() &&
+          document.getElementById("pane-candidates").style.display === "none") {
+        switchTab("candidates");
+      }
+    });
     document.getElementById("sel-all").addEventListener("change", (e) => {
       document.querySelectorAll(".row-cb").forEach(cb => cb.checked = e.target.checked);
       updateSelBar();
     });
     document.getElementById("del-btn").addEventListener("click", deleteSelected);
+    document.getElementById("email-dl-btn").addEventListener("click", downloadEmailTSV);
+    document.getElementById("email-copy-btn").addEventListener("click", copyEmailTSV);
+
+    // レポート：期間プリセット（全期間/今日/7日/30日）。
+    document.querySelectorAll(".rprange").forEach(b => b.addEventListener("click", () => {
+      document.querySelectorAll(".rprange").forEach(x => x.classList.toggle("active", x === b));
+      reportRange = rangeFor(b.dataset.range);
+      document.getElementById("rp-from").value = reportRange.from || "";
+      document.getElementById("rp-to").value = reportRange.to || "";
+      loadReport();
+    }));
+    // レポート：任意期間（日付入力＋適用）。プリセットの選択は解除する。
+    document.getElementById("rp-apply").addEventListener("click", () => {
+      reportRange = {
+        from: document.getElementById("rp-from").value || null,
+        to: document.getElementById("rp-to").value || null,
+      };
+      document.querySelectorAll(".rprange").forEach(x => x.classList.remove("active"));
+      loadReport();
+    });
+    // レポート：詳細の種別/チャネル絞り込みは詳細だけ再取得（サマリは期間依存なので据え置き）。
+    document.getElementById("rp-kind").addEventListener("change", loadReportDetail);
+    document.getElementById("rp-channel").addEventListener("change", loadReportDetail);
     document.getElementById("co-sel-all").addEventListener("change", (e) => {
       document.querySelectorAll(".co-row-cb").forEach(cb => cb.checked = e.target.checked);
       updateCoSelBar();

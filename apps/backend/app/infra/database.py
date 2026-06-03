@@ -65,6 +65,8 @@ _DEV_ALTERS = [
     "ALTER TABLE companies ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'unresearched'",
     # templates: A/B を linkedin / zalo で分離するチャネル軸（既存は zalo 既定）
     "ALTER TABLE templates ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'zalo'",
+    # activities: 送信元チャネル（linkedin / zalo）。旧データは null のまま（集計時に推定）。
+    "ALTER TABLE activities ADD COLUMN IF NOT EXISTS channel VARCHAR(20)",
 ]
 
 

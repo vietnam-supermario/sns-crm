@@ -22,5 +22,10 @@ class Settings(BaseSettings):
     # 既存の 5544(zalo)/5435(linkedin) と衝突しないよう 5566（docker-compose と一致）
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5566/crm"
 
+    # --- OpenAI（会社名のノイズ整形・正規化に使用） ---
+    # 実キーは .env で上書き。未設定（空 / プレースホルダ）なら AI 整形機能は 503 を返す。
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
+
 
 settings = Settings()

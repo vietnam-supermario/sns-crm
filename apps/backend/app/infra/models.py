@@ -42,8 +42,13 @@ class CompanyModel(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    # AI 整形前の元の社名（"Công ty TNHH ..." 等のノイズ込み）を保管。name は
+    # ブランド名だけに短縮して登録するが、由来を失わないよう原文を残す。
+    name_original: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     domain: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # 調査ステータス: "unresearched"（未調査・既定）/ "researched"（調査済み）。
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="unresearched")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -111,6 +116,8 @@ class TemplateModel(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     variant: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    # どのチャネル向けのテンプレか（A/B を linkedin / zalo で分離する軸）。
+    channel: Mapped[str] = mapped_column(String(20), nullable=False, default="zalo")
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

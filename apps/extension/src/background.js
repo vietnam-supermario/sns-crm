@@ -93,6 +93,31 @@ async function searchCompanies(q) {
   return res.json(); // [{ id, name, domain, contact_count }]
 }
 
+// Create a company in the master (no matching company found in the picker).
+// POST /companies dedups case-insensitively, so re-creating an existing name
+// just returns the existing row.
+async function createCompany(name) {
+  const cfg = await getConfig();
+  if (!cfg.apiBaseUrl) throw new Error("Backend not configured — set the API URL in Options.");
+  const base = cfg.apiBaseUrl.replace(/\/$/, "");
+  const res = await fetch(`${base}/companies`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      detail = body?.error?.message || body?.detail || detail;
+    } catch (_) {
+      /* non-JSON error body */
+    }
+    throw new Error(detail);
+  }
+  return res.json(); // { id, name, domain, note, created_at }
+}
+
 // Look up whether a LinkedIn URL is already saved (registered vs new).
 async function lookupByLinkedin(url) {
   const cfg = await getConfig();
@@ -101,6 +126,43 @@ async function lookupByLinkedin(url) {
   const res = await fetch(`${base}/contacts/by-linkedin?url=${encodeURIComponent(url)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json(); // { found, contact }
+}
+
+// --- LinkedIn messaging A/B helpers (channel="linkedin") ---
+
+// Templates for a channel (linkedin / zalo).
+async function loadTemplates(channel) {
+  const cfg = await getConfig();
+  if (!cfg.apiBaseUrl) throw new Error("Backend not configured — set the API URL in Options.");
+  const base = cfg.apiBaseUrl.replace(/\/$/, "");
+  const url = channel ? `${base}/templates?channel=${encodeURIComponent(channel)}` : `${base}/templates`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// Record a metadata-only activity (sent / reply). No message body.
+async function recordActivity(payload) {
+  const cfg = await getConfig();
+  if (!cfg.apiBaseUrl) throw new Error("Backend not configured — set the API URL in Options.");
+  const base = cfg.apiBaseUrl.replace(/\/$/, "");
+  const res = await fetch(`${base}/activities`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json(); // { id, saved }
+}
+
+// Precise name search (name/zalo_name, all tokens) to resolve a contact_id.
+async function findContactByName(name) {
+  const cfg = await getConfig();
+  if (!cfg.apiBaseUrl) throw new Error("Backend not configured — set the API URL in Options.");
+  const base = cfg.apiBaseUrl.replace(/\/$/, "");
+  const res = await fetch(`${base}/contacts?name=${encodeURIComponent(name)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json(); // [contacts]
 }
 
 async function handleScraped(data) {
@@ -139,6 +201,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "SEARCH_COMPANIES") {
     searchCompanies(msg.q)
       .then((companies) => sendResponse({ ok: true, companies }))
+      .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
+    return true;
+  }
+
+  if (msg.type === "CREATE_COMPANY") {
+    createCompany(msg.name)
+      .then((company) => sendResponse({ ok: true, company }))
+      .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
+    return true;
+  }
+
+  if (msg.type === "LOAD_TEMPLATES") {
+    loadTemplates(msg.channel)
+      .then((templates) => sendResponse({ ok: true, templates }))
+      .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
+    return true;
+  }
+
+  if (msg.type === "RECORD_ACTIVITY") {
+    recordActivity(msg.payload)
+      .then((r) => sendResponse({ ok: true, ...r }))
+      .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
+    return true;
+  }
+
+  if (msg.type === "FIND_CONTACT_BY_NAME") {
+    findContactByName(msg.name)
+      .then((contacts) => sendResponse({ ok: true, contacts }))
       .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
     return true;
   }

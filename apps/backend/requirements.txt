@@ -13,3 +13,6 @@ python-dotenv==1.0.0
 
 # Multipart form parsing (CSV company import upload)
 python-multipart==0.0.6
+
+# OpenAI（会社名のノイズ整形・正規化に使用）
+openai>=1.40,<2

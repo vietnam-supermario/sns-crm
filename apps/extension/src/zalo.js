@@ -219,7 +219,8 @@ function onTick() {
 // =====================================================================
 async function loadTemplates() {
   try {
-    const res = await fetch(`${API_BASE}/templates`);
+    // Zalo 面では Zalo チャネルのテンプレだけを出す（A/B を linkedin と分離）。
+    const res = await fetch(`${API_BASE}/templates?channel=zalo`);
     templates = res.ok ? await res.json() : [];
   } catch (e) { templates = []; console.warn("[SNS CRM] loadTemplates:", e.message); }
   renderTemplates();

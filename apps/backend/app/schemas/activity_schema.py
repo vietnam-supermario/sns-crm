@@ -14,6 +14,7 @@ class TemplateCreateRequest(BaseModel):
     name: str
     body: str
     variant: Optional[str] = None
+    channel: str = "zalo"  # "linkedin" | "zalo"
 
 
 class TemplateUpdateRequest(BaseModel):
@@ -22,6 +23,7 @@ class TemplateUpdateRequest(BaseModel):
     name: Optional[str] = None
     body: Optional[str] = None
     variant: Optional[str] = None
+    channel: Optional[str] = None
     active: Optional[bool] = None
 
 
@@ -32,6 +34,7 @@ class TemplateResponse(BaseModel):
     name: str
     body: str
     variant: Optional[str] = None
+    channel: str = "zalo"
     active: bool
     created_at: datetime
 
@@ -80,6 +83,7 @@ class TemplateStat(BaseModel):
     template_id: int
     name: str
     variant: Optional[str] = None
+    channel: str = "zalo"
     sent: int = 0
     replied: int = 0
     reply_rate: float = 0.0  # replied / sent

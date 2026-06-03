@@ -504,6 +504,8 @@
         .coitem .cnt { color:#aeb4bd; font-size:11px; font-weight:500; }
         .coitem.note { cursor:default; color:#aeb4bd; font-size:12px; }
         .coitem.note:hover { background:none; }
+        .coitem.add { color:#1d4ed8; font-weight:600; }
+        .coitem.add:hover { background:#eef4ff; }
         /* footer action */
         .pfoot { border-top:1px solid #eef0f3; padding:12px 14px; }
         .msg { font-size:12px; color:#5e6d77; min-height:16px; margin-bottom:8px; }
@@ -567,28 +569,55 @@
     }
 
     // ---- 会社マッピング（部分一致でマスター検索）----
-    function renderCompanyMatches(list, note) {
+    // addName を渡すと「＋『name』を新規登録」の行を出し、その場でマスターに作成できる。
+    function renderCompanyMatches(list, note, addName) {
       const rows = [`<div class="coitem ${selectedCompany ? "" : "sel"}" data-id="">— 紐付けなし</div>`];
       (list || []).forEach((co) => {
         const sel = selectedCompany && selectedCompany.id === co.id ? "sel" : "";
         const nm = (co.name || "").replace(/[&<>"]/g, "");
         rows.push(`<div class="coitem ${sel}" data-id="${co.id}" data-name="${nm}">${nm}<span class="cnt">${co.contact_count ?? 0}</span></div>`);
       });
+      if (addName) {
+        const an = addName.replace(/[&<>"]/g, "");
+        rows.push(`<div class="coitem add" data-add="${an}">＋「${an}」を新規登録</div>`);
+      }
       if (note) rows.push(`<div class="coitem note">${note}</div>`);
       coList.innerHTML = rows.join("");
-      coList.querySelectorAll(".coitem:not(.note)").forEach((el) =>
+      coList.querySelectorAll(".coitem:not(.note):not(.add)").forEach((el) =>
         el.addEventListener("click", () => {
           const id = el.dataset.id;
           selectedCompany = id ? { id: Number(id), name: el.dataset.name } : null;
           coList.querySelectorAll(".coitem").forEach((x) => x.classList.toggle("sel", x === el));
         })
       );
+      const addEl = coList.querySelector(".coitem.add");
+      if (addEl) addEl.addEventListener("click", () => createCompany(addEl.dataset.add));
+    }
+    // マスターに無い会社をその場で登録（POST /companies は大小無視で重複排除）。
+    async function createCompany(name) {
+      name = (name || "").trim();
+      if (!name) return;
+      setMsg("会社を登録中…");
+      const resp = await sendBg({ type: "CREATE_COMPANY", name });
+      if (!resp || !resp.ok || !resp.company) {
+        return setMsg("会社登録に失敗: " + (resp && resp.error ? resp.error : "unknown"), "err");
+      }
+      selectedCompany = { id: resp.company.id, name: resp.company.name };
+      setMsg(`会社「${resp.company.name}」を登録しました`, "ok");
+      searchCompanies(resp.company.name); // 一覧を更新（登録した会社が選択済みで出る）
     }
     async function searchCompanies(q) {
       const resp = await sendBg({ type: "SEARCH_COMPANIES", q });
       if (!resp || !resp.ok) return renderCompanyMatches([], "会社検索に失敗");
       const list = resp.companies || [];
-      renderCompanyMatches(list, q && q.trim() && !list.length ? "一致なし — 語を短く / マスターに登録" : "");
+      // 入力語と完全一致（大小無視）が無ければ「新規登録」を出す。
+      const typed = (q || "").trim();
+      const exact = typed && list.some((c) => (c.name || "").toLowerCase() === typed.toLowerCase());
+      renderCompanyMatches(
+        list,
+        typed && !list.length ? "一致なし — 下の行で新規登録できます" : "",
+        typed && !exact ? typed : null
+      );
     }
     coBtn.addEventListener("click", () => searchCompanies(coIn.value));
     coIn.addEventListener("keydown", (e) => { if (e.key === "Enter") searchCompanies(coIn.value); });

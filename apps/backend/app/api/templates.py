@@ -3,6 +3,8 @@
 テンプレ本文 (`body`) は自社の文面であり、Zalo の会話内容ではない。保存して問題ない。
 """
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,12 +23,16 @@ router = APIRouter(prefix="/templates", tags=["Templates"])
 @router.get("", response_model=list[TemplateResponse])
 async def list_templates(
     include_inactive: bool = False,
+    channel: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """List templates (active only by default), newest first."""
+    """List templates (active only by default), newest first. `channel` filters
+    by linkedin / zalo so each surface only shows its own templates."""
     stmt = select(TemplateModel).order_by(TemplateModel.id.desc())
     if not include_inactive:
         stmt = stmt.where(TemplateModel.active.is_(True))
+    if channel:
+        stmt = stmt.where(TemplateModel.channel == channel)
     return (await db.execute(stmt)).scalars().all()
 
 
@@ -35,7 +41,9 @@ async def create_template(
     payload: TemplateCreateRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    tpl = TemplateModel(name=payload.name, body=payload.body, variant=payload.variant)
+    tpl = TemplateModel(
+        name=payload.name, body=payload.body, variant=payload.variant, channel=payload.channel
+    )
     db.add(tpl)
     await db.commit()
     await db.refresh(tpl)

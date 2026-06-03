@@ -60,6 +60,11 @@ _DEV_ALTERS = [
     "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_contacts_linkedin_url ON contacts (linkedin_url)",
     "CREATE INDEX IF NOT EXISTS ix_contacts_company_id ON contacts (company_id)",
+    # companies: AI 整形の原文保管 + 調査ステータス
+    "ALTER TABLE companies ADD COLUMN IF NOT EXISTS name_original VARCHAR(255)",
+    "ALTER TABLE companies ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'unresearched'",
+    # templates: A/B を linkedin / zalo で分離するチャネル軸（既存は zalo 既定）
+    "ALTER TABLE templates ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'zalo'",
 ]
 
 

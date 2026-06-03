@@ -26,6 +26,11 @@
       "matches": ["https://chat.zalo.me/*"],
       "js": ["src/config.js", "src/zalo.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.linkedin.com/messaging/*"],
+      "js": ["src/config.js", "src/linkedin-messaging.js"],
+      "run_at": "document_idle"
     }
   ]
 }

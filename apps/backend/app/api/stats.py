@@ -4,6 +4,8 @@
 拡張・view.html では計算しない。
 """
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,11 +19,17 @@ router = APIRouter(prefix="/stats", tags=["Stats"])
 
 
 @router.get("/templates", response_model=list[TemplateStat])
-async def template_stats(db: AsyncSession = Depends(get_db)):
-    """Per-template A/B metrics. reply は replied_to_activity_id で sent に明示リンクされる。"""
-    templates = (
-        await db.execute(select(TemplateModel).order_by(TemplateModel.id.desc()))
-    ).scalars().all()
+async def template_stats(channel: Optional[str] = None, db: AsyncSession = Depends(get_db)):
+    """Per-template A/B metrics, optionally scoped to a channel (linkedin / zalo).
+
+    返信は replied_to_activity_id で sent に明示リンクされ、かつ **DB に保存済みの人
+    （reply.contact_id IS NOT NULL）からの返信だけ** をカウントする。
+    """
+    # A/B 盤面は現役テンプレのみ（soft-delete された過去テンプレは出さない）。
+    tpl_stmt = select(TemplateModel).where(TemplateModel.active.is_(True)).order_by(TemplateModel.id.desc())
+    if channel:
+        tpl_stmt = tpl_stmt.where(TemplateModel.channel == channel)
+    templates = (await db.execute(tpl_stmt)).scalars().all()
 
     # sent 件数（テンプレ別）。
     sent_rows = (
@@ -50,6 +58,7 @@ async def template_stats(db: AsyncSession = Depends(get_db)):
             .join(parent, reply.replied_to_activity_id == parent.id)
             .where(
                 reply.event_type == "reply",
+                reply.contact_id.isnot(None),          # ← 保存済みの人からの返信だけ
                 parent.event_type == "sent",
                 parent.template_id.isnot(None),
             )
@@ -67,6 +76,7 @@ async def template_stats(db: AsyncSession = Depends(get_db)):
                 template_id=t.id,
                 name=t.name,
                 variant=t.variant,
+                channel=t.channel,
                 sent=sent,
                 replied=replied,
                 reply_rate=(replied / sent) if sent else 0.0,
